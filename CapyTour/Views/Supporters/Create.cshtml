@@ -1,0 +1,109 @@
+@model SupporterViewModel
+@{
+    ViewData["Title"] = "Sostieni il progetto";
+}
+
+@section Head {
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+}
+
+<h1>Sostieni il progetto</h1>
+<p class="text-muted">Lascia i tuoi riferimenti e indica come puoi aiutarci. I campi contrassegnati con * sono obbligatori.</p>
+
+<form asp-action="Create" method="post" id="supporter-form" novalidate>
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+    <fieldset class="mb-4">
+        <legend class="h5">Chi sei</legend>
+        <div class="mb-3">
+            <label asp-for="Name" class="form-label">Nome *</label>
+            <input asp-for="Name" class="form-control" autocomplete="name" />
+            <span asp-validation-for="Name" class="text-danger"></span>
+        </div>
+    </fieldset>
+
+    <fieldset class="mb-4">
+        <legend class="h5">Come contattarti <small class="text-muted fs-6">(almeno uno)</small></legend>
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label asp-for="Email" class="form-label"></label>
+                <input asp-for="Email" class="form-control" type="email" autocomplete="email" />
+                <span asp-validation-for="Email" class="text-danger"></span>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="Phone" class="form-label"></label>
+                <input asp-for="Phone" class="form-control" type="tel" autocomplete="tel" />
+                <span asp-validation-for="Phone" class="text-danger"></span>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="DeltaChat" class="form-label"></label>
+                <input asp-for="DeltaChat" class="form-control" />
+                <span asp-validation-for="DeltaChat" class="text-danger"></span>
+            </div>
+        </div>
+        @Html.ValidationMessage(SupporterViewModel.ContactsKey, new { @class = "text-danger d-block mt-2" })
+    </fieldset>
+
+    <fieldset class="mb-4">
+        <legend class="h5">Cosa puoi offrire <small class="text-muted fs-6">(almeno una scelta)</small></legend>
+        <div class="form-check">
+            <input asp-for="OffersFood" class="form-check-input js-needs-address" />
+            <label asp-for="OffersFood" class="form-check-label"></label>
+        </div>
+        <div class="form-check mb-3">
+            <input asp-for="OffersLodging" class="form-check-input js-needs-address" />
+            <label asp-for="OffersLodging" class="form-check-label"></label>
+        </div>
+        <div class="mb-3">
+            <label asp-for="OtherOffer" class="form-label"></label>
+            <textarea asp-for="OtherOffer" class="form-control" rows="3"
+                      placeholder="Descrivi liberamente cos'altro puoi offrire"></textarea>
+            <span asp-validation-for="OtherOffer" class="text-danger"></span>
+        </div>
+        @Html.ValidationMessage(SupporterViewModel.OffersKey, new { @class = "text-danger d-block" })
+    </fieldset>
+
+    <fieldset class="mb-4" id="address-section" hidden="@(!Model.RequiresAddress)">
+        <legend class="h5">Dove</legend>
+        <p class="text-muted small mb-2">Necessario per vitto e alloggio. L'indirizzo viene verificato su OpenStreetMap.</p>
+        <label asp-for="Address" class="form-label">Indirizzo *</label>
+        <div class="position-relative">
+            <div class="input-group">
+                <input asp-for="Address" class="form-control" autocomplete="off"
+                       placeholder="Inizia a scrivere: via, numero civico, città"
+                       role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="address-suggestions" />
+                <button type="button" class="btn btn-outline-secondary" id="geocode-button">Verifica sulla mappa</button>
+            </div>
+            <ul id="address-suggestions" class="list-group position-absolute w-100 shadow-sm" role="listbox"
+                style="z-index: 1100; max-height: 280px; overflow-y: auto;" hidden></ul>
+        </div>
+        <span asp-validation-for="Address" class="text-danger"></span>
+        <div id="geocode-status" class="small mt-2" role="status" aria-live="polite"></div>
+        <input asp-for="PinLatitude" type="hidden" />
+        <input asp-for="PinLongitude" type="hidden" />
+        <input asp-for="OsmType" type="hidden" />
+        <input asp-for="OsmId" type="hidden" />
+        <div id="map" class="mt-2 border rounded" style="height: 320px;" hidden></div>
+        <p id="map-hint" class="small text-muted mt-1 mb-0" hidden>
+            Puoi trascinare il pin per indicare la posizione esatta (entro @ViewData["MaxPinOffsetMeters"] m dall'indirizzo).
+        </p>
+        <p class="small text-muted mt-1 mb-0">
+            Suggerimenti: <a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon</a>.
+            Dati cartografici &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">contributori OpenStreetMap</a>
+        </p>
+    </fieldset>
+
+    <button type="submit" class="btn btn-primary" id="submit-button">Invia disponibilità</button>
+    <span id="submit-hint" class="small text-muted ms-2" hidden>Verifica l'indirizzo sulla mappa per poter inviare.</span>
+</form>
+
+@section Scripts {
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+            integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script src="~/js/supporters.js" asp-append-version="true"
+            data-geocode-url="@Url.Action("Geocode")"
+            data-suggest-url="@Url.Action("Suggest")"
+            data-reverse-url="@Url.Action("Reverse")"
+            data-max-pin-offset="@ViewData["MaxPinOffsetMeters"]"></script>
+}

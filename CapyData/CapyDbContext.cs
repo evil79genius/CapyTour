@@ -11,9 +11,25 @@ public class CapyDbContext : IdentityDbContext<Capybara, HerdRole, int>
     {
     }
 
+    public DbSet<Supporter> Supporters => Set<Supporter>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+
+        builder.Entity<Supporter>(entity =>
+        {
+            entity.ToTable("Supporters");
+            entity.Property(s => s.Name).HasMaxLength(100).IsRequired();
+            entity.Property(s => s.Email).HasMaxLength(256);
+            entity.Property(s => s.Phone).HasMaxLength(50);
+            entity.Property(s => s.DeltaChat).HasMaxLength(500);
+            entity.Property(s => s.OtherOffer).HasMaxLength(2000);
+            entity.Property(s => s.Address).HasMaxLength(500);
+            entity.Property(s => s.ResolvedAddress).HasMaxLength(1000);
+            entity.Property(s => s.OsmType).HasMaxLength(20);
+            entity.HasIndex(s => s.CreatedAt);
+        });
 
         builder.Entity<Capybara>(entity =>
         {
