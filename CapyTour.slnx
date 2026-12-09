@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="CapyData/CapyData.csproj" />
+  <Project Path="CapyPostgreSQL/CapyPostgreSQL.csproj" />
+  <Project Path="CapySQLServer/CapySQLServer.csproj" />
+  <Project Path="CapyTour/CapyTour.csproj" />
+</Solution>
