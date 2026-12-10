@@ -30,6 +30,12 @@
                         <li class="nav-item">
                             <a class="nav-link text-dark" asp-area="" asp-controller="Supporters" asp-action="Create">Sostienici</a>
                         </li>
+                        @if (User.IsInRole(CapyData.Models.HerdRoleNames.Matriarch) || User.IsInRole(CapyData.Models.HerdRoleNames.HerdLeader))
+                        {
+                            <li class="nav-item">
+                                <a class="nav-link text-dark" asp-area="" asp-controller="SupportersMap" asp-action="Index">Mappa supporter</a>
+                            </li>
+                        }
                     </ul>
                 </div>
             </div>

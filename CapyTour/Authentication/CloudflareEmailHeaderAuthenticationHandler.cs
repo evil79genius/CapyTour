@@ -1,0 +1,194 @@
+using CapyData;
+using CapyData.Models;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using System.Threading.Tasks;
+
+namespace CapyTour.Authentication;
+
+/// <summary>
+/// Autentica la richiesta a partire dall'email che Cloudflare Access inserisce in un header HTTP.
+/// Il login avviene a monte (Cloudflare Access). Un utente che si presenta senza alcun ruolo
+/// (perché sconosciuto o mai assegnato) viene registrato come <see cref="HerdRoleNames.Rover"/>,
+/// annotando momento e indirizzo IP di origine.
+/// </summary>
+public class CloudflareEmailHeaderAuthenticationHandler(
+    IOptionsMonitor<AuthenticationSchemeOptions> options,
+    ILoggerFactory logger,
+    UrlEncoder encoder,
+    IOptions<CloudflareAccessOptions> cloudflareOptions,
+    UserManager<Capybara> userManager,
+    CapyDbContext dbContext) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+{
+    public const string SchemeName = "CloudflareAccess";
+
+    /// <summary>Tentativi in caso di conflitto con richieste concorrenti dello stesso nuovo utente.</summary>
+    private const int MaxAttempts = 3;
+
+    protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        var headerName = cloudflareOptions.Value.HeaderName;
+        if (!Request.Headers.TryGetValue(headerName, out var values))
+            return AuthenticateResult.NoResult();
+
+        var email = values.ToString().Trim();
+        if (string.IsNullOrEmpty(email))
+            return AuthenticateResult.NoResult();
+
+        // Le prime richieste di un nuovo utente possono arrivare in parallelo: chi perde la corsa
+        // alla registrazione riparte da zero e ritrova l'utente creato dall'altra richiesta.
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                var result = await AuthenticateEmailAsync(email);
+                if (result is not null)
+                    return result;
+            }
+            catch (DbUpdateException ex) when (attempt < MaxAttempts)
+            {
+                Logger.LogDebug(ex, "Conflitto nella registrazione di {Email}, nuovo tentativo.", email);
+            }
+
+            if (attempt >= MaxAttempts)
+            {
+                Logger.LogError("Registrazione di {Email} non riuscita dopo {Attempts} tentativi.", email, attempt);
+                return AuthenticateResult.Fail("Registrazione dell'utente non riuscita.");
+            }
+
+            dbContext.ChangeTracker.Clear();
+        }
+    }
+
+    /// <returns>Il risultato, oppure <c>null</c> se un conflitto di concorrenza richiede un nuovo tentativo.</returns>
+    private async Task<AuthenticateResult?> AuthenticateEmailAsync(string email)
+    {
+        Capybara? user;
+        try
+        {
+            user = await userManager.FindByEmailAsync(email);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // Lo store usa SingleOrDefault: più utenti con la stessa email normalizzata rendono l'associazione ambigua.
+            Logger.LogError(ex, "Più utenti associati all'email {Email} ricevuta da Cloudflare Access.", email);
+            return AuthenticateResult.Fail("Email associata a più utenti.");
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var ip = GetClientIp();
+
+        if (user is null)
+        {
+            user = new Capybara
+            {
+                UserName = email,
+                Email = email,
+                // L'indirizzo è già stato verificato da Cloudflare Access.
+                EmailConfirmed = true,
+                RegisteredAt = now,
+                RegisteredFromIp = ip,
+            };
+
+            var created = await userManager.CreateAsync(user);
+            if (!created.Succeeded)
+            {
+                if (IsConflict(created))
+                    return null;
+
+                Logger.LogWarning("Impossibile registrare {Email}: {Errors}", email, Describe(created));
+                return AuthenticateResult.Fail("Registrazione dell'utente non riuscita.");
+            }
+
+            Logger.LogInformation("Nuovo utente {UserId} ({Email}) registrato da {Ip}.", user.Id, email, ip);
+        }
+
+        if (await userManager.IsLockedOutAsync(user))
+        {
+            Logger.LogWarning("Utente {UserId} bloccato: accesso negato.", user.Id);
+            return AuthenticateResult.Fail("Utente bloccato.");
+        }
+
+        var roles = await userManager.GetRolesAsync(user);
+        if (roles.Count == 0)
+        {
+            // Utente presente ma senza ruoli: lo si registra come Rover, conservando i dati di una registrazione precedente.
+            user.RegisteredAt ??= now;
+            user.RegisteredFromIp ??= ip;
+
+            var added = await userManager.AddToRoleAsync(user, HerdRoleNames.Rover);
+            if (!added.Succeeded)
+            {
+                if (IsConflict(added))
+                    return null;
+
+                Logger.LogWarning("Impossibile assegnare il ruolo {Role} a {UserId}: {Errors}", HerdRoleNames.Rover, user.Id, Describe(added));
+                return AuthenticateResult.Fail("Assegnazione del ruolo non riuscita.");
+            }
+
+            Logger.LogInformation("Utente {UserId} ({Email}) registrato come {Role} da {Ip}.", user.Id, email, HerdRoleNames.Rover, ip);
+            roles = [HerdRoleNames.Rover];
+        }
+
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.NameIdentifier, user.Id.ToString(CultureInfo.InvariantCulture)),
+            new(ClaimTypes.Email, user.Email ?? email),
+            new(ClaimTypes.Name, user.UserName ?? user.Email ?? email),
+        };
+
+        foreach (var role in roles)
+            claims.Add(new Claim(ClaimTypes.Role, role));
+
+        claims.AddRange(await userManager.GetClaimsAsync(user));
+
+        var identity = new ClaimsIdentity(claims, Scheme.Name, ClaimTypes.Name, ClaimTypes.Role);
+        var ticket = new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name);
+        return AuthenticateResult.Success(ticket);
+    }
+
+    /// <summary>
+    /// IP del client: grazie al middleware dei forwarded headers è quello indicato da Cloudflare
+    /// (CF-Connecting-IP), non quello della macchina su cui gira il tunnel.
+    /// </summary>
+    private string? GetClientIp()
+    {
+        var address = Context.Connection.RemoteIpAddress;
+        if (address is null)
+            return null;
+
+        return (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString();
+    }
+
+    private static bool IsConflict(IdentityResult result) =>
+        result.Errors.Any(e => e.Code is nameof(IdentityErrorDescriber.DuplicateUserName)
+                                      or nameof(IdentityErrorDescriber.DuplicateEmail)
+                                      or nameof(IdentityErrorDescriber.ConcurrencyFailure)
+                                      or nameof(IdentityErrorDescriber.UserAlreadyInRole));
+
+    private static string Describe(IdentityResult result) =>
+        string.Join("; ", result.Errors.Select(e => $"{e.Code}: {e.Description}"));
+
+    /// <summary>Nessun redirect a una pagina di login locale: il login è gestito da Cloudflare Access.</summary>
+    protected override Task HandleChallengeAsync(AuthenticationProperties properties)
+    {
+        Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return Task.CompletedTask;
+    }
+
+    protected override Task HandleForbiddenAsync(AuthenticationProperties properties)
+    {
+        Response.StatusCode = StatusCodes.Status403Forbidden;
+        return Task.CompletedTask;
+    }
+}

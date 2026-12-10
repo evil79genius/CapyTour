@@ -1,8 +1,11 @@
 using CapyData;
 using CapyData.Configuration;
 using CapyData.Enums;
+using CapyData.Models;
+using CapyTour.Authentication;
 using CapyTour.Controllers;
 using CapyTour.Services;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -60,6 +63,22 @@ public static class Program
             options.LogTo(message => Debug.WriteLine(message), [RelationalEventId.CommandExecuting]);
         });
 
+        // Identity senza cookie né pagine di login: servono solo UserManager/RoleManager sullo store EF.
+        builder.Services.AddIdentityCore<Capybara>()
+            .AddRoles<HerdRole>()
+            .AddEntityFrameworkStores<CapyDbContext>();
+
+        // Autenticazione delegata a Cloudflare Access: l'utente arriva già autenticato e identificato dall'email nell'header.
+        builder.Services.AddOptions<CloudflareAccessOptions>().Bind(builder.Configuration.GetSection(CloudflareAccessOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
+        builder.Services.AddAuthentication(options =>
+            {
+                options.DefaultScheme = CloudflareEmailHeaderAuthenticationHandler.SchemeName;
+                options.DefaultAuthenticateScheme = CloudflareEmailHeaderAuthenticationHandler.SchemeName;
+                options.DefaultChallengeScheme = CloudflareEmailHeaderAuthenticationHandler.SchemeName;
+                options.DefaultForbidScheme = CloudflareEmailHeaderAuthenticationHandler.SchemeName;
+            })
+            .AddScheme<AuthenticationSchemeOptions, CloudflareEmailHeaderAuthenticationHandler>(CloudflareEmailHeaderAuthenticationHandler.SchemeName, null);
+
         // Geolocalizzazione indirizzi su OpenStreetMap (Nominatim).
         builder.Services.AddMemoryCache();
         builder.Services.AddOptions<NominatimOptions>().Bind(builder.Configuration.GetSection("Nominatim")).ValidateDataAnnotations().ValidateOnStart();
@@ -96,12 +115,20 @@ public static class Program
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1) }));
         });
 
-        builder.Services.Configure<ForwardedHeadersOptions>(options =>
+        // L'IP originario del client arriva da Cloudflare in CF-Connecting-IP: senza questa impostazione
+        // tutte le richieste sembrerebbero provenire dalla macchina su cui gira il tunnel.
+        builder.Services.AddOptions<ForwardedHeadersOptions>().Configure<IOptions<CloudflareAccessOptions>>((options, cloudflare) =>
         {
             options.ForwardedHeaders =
                 ForwardedHeaders.XForwardedFor |
                 ForwardedHeaders.XForwardedProto |
                 ForwardedHeaders.XForwardedHost;
+            options.ForwardedForHeaderName = cloudflare.Value.ClientIpHeaderName;
+            foreach (var proxy in cloudflare.Value.TrustedProxies)
+            {
+                if (CloudflareAccessOptions.TryParseNetwork(proxy, out var network))
+                    options.KnownIPNetworks.Add(network.Value);
+            }
         });
 
         var app = builder.Build();
@@ -121,6 +148,8 @@ public static class Program
         app.UseRouting();
         app.UseRateLimiter();
 
+        app.UseAuthentication();
+        app.UseAnonymousRover();
         app.UseAuthorization();
 
         app.MapStaticAssets();
@@ -133,6 +162,7 @@ public static class Program
         {
             var dbContext = scope.ServiceProvider.GetRequiredService<CapyDbContext>();
             await dbContext.Database.MigrateAsync(cancellationToken);
+            await HerdRoleSeeder.SeedRolesAsync(scope.ServiceProvider);
         }
 
         await app.RunAsync();

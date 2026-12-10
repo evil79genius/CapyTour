@@ -29,3 +29,14 @@ body {
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
   text-align: start;
 }
+
+/* Mappa dei supporter: schede dei pin (le bolle usano lo stile di Leaflet.markercluster). */
+.supporter-card-name {
+  font-weight: 600;
+  font-size: 1rem;
+  margin-bottom: 0.25rem;
+}
+
+.supporter-card-row {
+  overflow-wrap: anywhere;
+}

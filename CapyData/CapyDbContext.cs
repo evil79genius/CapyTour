@@ -35,6 +35,8 @@ public class CapyDbContext : IdentityDbContext<Capybara, HerdRole, int>
         {
             entity.ToTable("Capybaras");
             entity.Property(c => c.Nickname).HasMaxLength(50);
+            // 45 caratteri bastano per la forma testuale più lunga di un IPv6 (con IPv4 incorporato).
+            entity.Property(c => c.RegisteredFromIp).HasMaxLength(45);
         });
         builder.Entity<HerdRole>().ToTable("HerdRoles");
         builder.Entity<IdentityUserRole<int>>().ToTable("CapybaraHerdRoles");
