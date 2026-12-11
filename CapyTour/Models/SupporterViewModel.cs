@@ -41,6 +41,11 @@ public class SupporterViewModel : IValidatableObject
     [Display(Name = "Altro")]
     public string? OtherOffer { get; set; }
 
+    /// <summary>Regione (obbligatoria); se si verifica un indirizzo viene proposta quella trovata da OpenStreetMap.</summary>
+    [Required(ErrorMessage = "Scegli la regione.")]
+    [Display(Name = "Regione")]
+    public int? RegionId { get; set; }
+
     [StringLength(500)]
     [Display(Name = "Indirizzo")]
     public string? Address { get; set; }
@@ -91,6 +96,9 @@ public class SupporterViewModel : IValidatableObject
                 "Indica almeno una forma di supporto: vitto, alloggio o altro.",
                 [OffersKey]);
         }
+
+        if (RegionId is { } regionId && !CapyData.Models.ItalianRegions.Exists(regionId))
+            yield return new ValidationResult("Regione non valida.", [nameof(RegionId)]);
 
         if (RequiresAddress && string.IsNullOrWhiteSpace(Address))
         {

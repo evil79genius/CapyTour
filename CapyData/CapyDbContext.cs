@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace CapyData;
 
@@ -14,6 +15,7 @@ public class CapyDbContext : IdentityDbContext<Capybara, HerdRole, int>
 
     public DbSet<Supporter> Supporters => Set<Supporter>();
     public DbSet<Tag> Tags => Set<Tag>();
+    public DbSet<Region> Regions => Set<Region>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -32,6 +34,10 @@ public class CapyDbContext : IdentityDbContext<Capybara, HerdRole, int>
             entity.Property(s => s.OsmType).HasMaxLength(20);
             entity.HasIndex(s => s.CreatedAt);
             entity.HasIndex(s => s.PlannedVisitOn);
+            entity.HasOne(s => s.Region)
+                .WithMany(r => r.Supporters)
+                .HasForeignKey(s => s.RegionId)
+                .OnDelete(DeleteBehavior.Restrict);
             entity.HasMany(s => s.Tags)
                 .WithMany(t => t.Supporters)
                 .UsingEntity<Dictionary<string, object>>(
@@ -44,6 +50,17 @@ public class CapyDbContext : IdentityDbContext<Capybara, HerdRole, int>
                         join.HasKey("SupporterId", "TagId");
                         join.HasIndex("TagId");
                     });
+        });
+
+        builder.Entity<Region>(entity =>
+        {
+            entity.ToTable("Regions");
+            entity.Property(r => r.Id).ValueGeneratedNever();
+            entity.Property(r => r.Code).HasMaxLength(10);
+            entity.Property(r => r.Name).HasMaxLength(100);
+            entity.HasIndex(r => r.Code).IsUnique();
+            entity.HasIndex(r => r.Name).IsUnique();
+            entity.HasData(ItalianRegions.All.Select(r => new Region { Id = r.Id, Code = r.Code, Name = r.Name }));
         });
 
         builder.Entity<Tag>(entity =>

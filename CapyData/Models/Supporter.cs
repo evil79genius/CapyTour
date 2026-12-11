@@ -43,6 +43,10 @@ public class Supporter
     /// </summary>
     public DateOnly? PlannedVisitOn { get; set; }
 
-    /// <summary>Tag associati: disponibilità (vitto, alloggio), regione e tag liberi.</summary>
+    /// <summary>Regione (obbligatoria).</summary>
+    public int RegionId { get; set; }
+    public Region Region { get; set; } = null!;
+
+    /// <summary>Tag associati: disponibilità (vitto, alloggio, ...) e tag liberi.</summary>
     public ICollection<Tag> Tags { get; set; } = [];
 }

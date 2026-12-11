@@ -11,8 +11,11 @@ namespace CapyTour.Models;
 /// <summary>Tag selezionabile nei form di gestione, con il numero di supporter a cui è associato.</summary>
 public record ManagedTag(int Id, string Name, TagKind Kind, int SupporterCount);
 
-/// <summary>Riga dei risultati della ricerca supporter.</summary>
-public record ManagedSupporterRow(
+/// <summary>Regione selezionabile nei filtri, con il numero di supporter che vi si trovano.</summary>
+public record ManagedRegion(int Id, string Name, int SupporterCount);
+
+/// <summary>Supporter inviato alla pagina di gestione (mappa ed elenco), filtrato e ordinato nel browser.</summary>
+public record ManagedSupporterItem(
     int Id,
     string Name,
     string? Email,
@@ -20,10 +23,13 @@ public record ManagedSupporterRow(
     string? DeltaChat,
     string? OtherOffer,
     string? Address,
-    bool HasLocation,
+    string? ResolvedAddress,
+    double? Latitude,
+    double? Longitude,
     DateOnly? PlannedVisitOn,
     DateTimeOffset CreatedAt,
-    IReadOnlyList<string> TagNames);
+    int RegionId,
+    IReadOnlyList<int> TagIds);
 
 public enum SupporterSort
 {
@@ -32,14 +38,20 @@ public enum SupporterSort
     Newest = 2,
 }
 
-/// <summary>Criteri di ricerca (dalla query string) e risultati.</summary>
+/// <summary>
+/// Stato iniziale dei filtri (dalla query string, per ritrovarli tornando dalla modifica).
+/// La ricerca vera e propria avviene nel browser, a ogni modifica dei filtri.
+/// </summary>
 public class SupporterSearchViewModel
 {
     /// <summary>Testo cercato in nome, contatti, offerta e indirizzo.</summary>
     public string? Q { get; set; }
 
-    /// <summary>Tag che il supporter deve avere tutti.</summary>
+    /// <summary>Tag scelti: tra tag dello stesso tipo basta uno, tra tipi diversi devono valere tutti.</summary>
     public List<int> TagIds { get; set; } = [];
+
+    /// <summary>Regioni scelte: basta che il supporter si trovi in una di esse.</summary>
+    public List<int> RegionIds { get; set; } = [];
 
     /// <summary>Visita programmata a partire da questa data (inclusa).</summary>
     public DateOnly? VisitFrom { get; set; }
@@ -50,16 +62,16 @@ public class SupporterSearchViewModel
     /// <summary>Solo supporter senza visita programmata.</summary>
     public bool NoVisit { get; set; }
 
+    /// <summary>Elenca anche i supporter senza posizione, che non compaiono sulla mappa.</summary>
+    public bool Unlocated { get; set; }
+
     public SupporterSort Sort { get; set; }
 
     [ValidateNever]
     public IReadOnlyList<ManagedTag> AllTags { get; set; } = [];
 
     [ValidateNever]
-    public IReadOnlyList<ManagedSupporterRow> Results { get; set; } = [];
-
-    public bool HasFilters =>
-        !string.IsNullOrWhiteSpace(Q) || TagIds.Count > 0 || VisitFrom is not null || VisitTo is not null || NoVisit;
+    public IReadOnlyList<ManagedRegion> AllRegions { get; set; } = [];
 }
 
 /// <summary>
@@ -93,6 +105,10 @@ public class SupporterEditViewModel : IValidatableObject
     [StringLength(2000, ErrorMessage = "Il testo non può superare {1} caratteri.")]
     [Display(Name = "Altro che offre")]
     public string? OtherOffer { get; set; }
+
+    [Required(ErrorMessage = "Scegli la regione.")]
+    [Display(Name = "Regione")]
+    public int? RegionId { get; set; }
 
     [Display(Name = "Visita programmata il")]
     [DataType(DataType.Date)]
@@ -138,6 +154,10 @@ public class SupporterEditViewModel : IValidatableObject
     [ValidateNever]
     public DateTimeOffset? CreatedAt { get; set; }
 
+    /// <summary>Pagina di ricerca da cui si è arrivati (con filtri e vista della mappa), a cui tornare dopo il salvataggio.</summary>
+    [ValidateNever]
+    public string? ReturnUrl { get; set; }
+
     [ValidateNever]
     public IReadOnlyList<ManagedTag> AllTags { get; set; } = [];
 
@@ -175,6 +195,9 @@ public class SupporterEditViewModel : IValidatableObject
             if (ParseCoordinate(Longitude) is not (>= -180 and <= 180))
                 yield return new ValidationResult("Longitudine non valida (da -180 a 180).", [nameof(Longitude)]);
         }
+
+        if (RegionId is { } regionId && !ItalianRegions.Exists(regionId))
+            yield return new ValidationResult("Regione non valida.", [nameof(RegionId)]);
 
         var tooLong = ParseNewTags().FirstOrDefault(n => n.Length > MaxTagNameLength);
         if (tooLong is not null)

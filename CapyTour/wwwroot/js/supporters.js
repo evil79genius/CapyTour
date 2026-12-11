@@ -24,6 +24,7 @@
     const pinLonInput = document.getElementById('PinLongitude');
     const osmTypeInput = document.getElementById('OsmType');
     const osmIdInput = document.getElementById('OsmId');
+    const regionInput = document.getElementById('RegionId');
     const geocodeButton = document.getElementById('geocode-button');
     const submitButton = document.getElementById('submit-button');
     const submitHint = document.getElementById('submit-hint');
@@ -127,6 +128,12 @@
         mapHint.hidden = true;
     }
 
+    // Propone la regione in cui si trova l'indirizzo (o il pin); l'utente può comunque cambiarla.
+    function setRegion(regionId) {
+        if (regionId && regionInput.querySelector(`option[value="${regionId}"]`))
+            regionInput.value = String(regionId);
+    }
+
     async function reverseGeocode(position) {
         const seq = ++reverseSeq;
         const distance = Math.round(origin.distanceTo(position));
@@ -143,6 +150,7 @@
                 return; // nel frattempo il pin è stato spostato di nuovo
             }
             if (response.ok) {
+                setRegion(data.regionId);
                 describePin(`${data.displayName} (${distance} m dall'indirizzo indicato)`);
             } else {
                 setStatus(`Posizione precisata manualmente (${distance} m dall'indirizzo indicato). `
@@ -211,6 +219,7 @@
             originLabel = data.displayName;
             osmTypeInput.value = data.osmType;
             osmIdInput.value = data.osmId;
+            setRegion(data.regionId);
 
             const pin = keepPin && origin.distanceTo(keepPin) <= maxPinOffset ? keepPin : origin;
             setPin(pin);

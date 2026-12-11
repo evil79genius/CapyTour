@@ -131,6 +131,154 @@ namespace CapySQLServer.Migrations
                     b.ToTable("HerdRoles", (string)null);
                 });
 
+            modelBuilder.Entity("CapyData.Models.Region", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("Regions", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Code = "IT-65",
+                            Name = "Abruzzo"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Code = "IT-77",
+                            Name = "Basilicata"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Code = "IT-78",
+                            Name = "Calabria"
+                        },
+                        new
+                        {
+                            Id = 4,
+                            Code = "IT-72",
+                            Name = "Campania"
+                        },
+                        new
+                        {
+                            Id = 5,
+                            Code = "IT-45",
+                            Name = "Emilia-Romagna"
+                        },
+                        new
+                        {
+                            Id = 6,
+                            Code = "IT-36",
+                            Name = "Friuli-Venezia Giulia"
+                        },
+                        new
+                        {
+                            Id = 7,
+                            Code = "IT-62",
+                            Name = "Lazio"
+                        },
+                        new
+                        {
+                            Id = 8,
+                            Code = "IT-42",
+                            Name = "Liguria"
+                        },
+                        new
+                        {
+                            Id = 9,
+                            Code = "IT-25",
+                            Name = "Lombardia"
+                        },
+                        new
+                        {
+                            Id = 10,
+                            Code = "IT-57",
+                            Name = "Marche"
+                        },
+                        new
+                        {
+                            Id = 11,
+                            Code = "IT-67",
+                            Name = "Molise"
+                        },
+                        new
+                        {
+                            Id = 12,
+                            Code = "IT-21",
+                            Name = "Piemonte"
+                        },
+                        new
+                        {
+                            Id = 13,
+                            Code = "IT-75",
+                            Name = "Puglia"
+                        },
+                        new
+                        {
+                            Id = 14,
+                            Code = "IT-88",
+                            Name = "Sardegna"
+                        },
+                        new
+                        {
+                            Id = 15,
+                            Code = "IT-82",
+                            Name = "Sicilia"
+                        },
+                        new
+                        {
+                            Id = 16,
+                            Code = "IT-52",
+                            Name = "Toscana"
+                        },
+                        new
+                        {
+                            Id = 17,
+                            Code = "IT-32",
+                            Name = "Trentino-Alto Adige"
+                        },
+                        new
+                        {
+                            Id = 18,
+                            Code = "IT-55",
+                            Name = "Umbria"
+                        },
+                        new
+                        {
+                            Id = 19,
+                            Code = "IT-23",
+                            Name = "Valle d'Aosta"
+                        },
+                        new
+                        {
+                            Id = 20,
+                            Code = "IT-34",
+                            Name = "Veneto"
+                        });
+                });
+
             modelBuilder.Entity("CapyData.Models.Supporter", b =>
                 {
                     b.Property<int>("Id")
@@ -189,6 +337,9 @@ namespace CapySQLServer.Migrations
                     b.Property<DateOnly?>("PlannedVisitOn")
                         .HasColumnType("date");
 
+                    b.Property<int>("RegionId")
+                        .HasColumnType("int");
+
                     b.Property<string>("ResolvedAddress")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
@@ -198,6 +349,8 @@ namespace CapySQLServer.Migrations
                     b.HasIndex("CreatedAt");
 
                     b.HasIndex("PlannedVisitOn");
+
+                    b.HasIndex("RegionId");
 
                     b.ToTable("Supporters", (string)null);
                 });
@@ -352,6 +505,17 @@ namespace CapySQLServer.Migrations
                     b.ToTable("SupporterTags", (string)null);
                 });
 
+            modelBuilder.Entity("CapyData.Models.Supporter", b =>
+                {
+                    b.HasOne("CapyData.Models.Region", "Region")
+                        .WithMany("Supporters")
+                        .HasForeignKey("RegionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Region");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<int>", b =>
                 {
                     b.HasOne("CapyData.Models.HerdRole", null)
@@ -416,6 +580,11 @@ namespace CapySQLServer.Migrations
                         .HasForeignKey("TagId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("CapyData.Models.Region", b =>
+                {
+                    b.Navigation("Supporters");
                 });
 #pragma warning restore 612, 618
         }

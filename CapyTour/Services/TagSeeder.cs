@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 namespace CapyTour.Services;
 
 /// <summary>
-/// Crea i tag predefiniti (<see cref="TagCodes.All"/>: vitto, alloggio e regioni italiane) se non esistono ancora.
+/// Crea i tag predefiniti (<see cref="TagCodes.All"/>: vitto, alloggio, ...) se non esistono ancora.
 /// Idempotente: i tag sono riconosciuti dal codice.
 /// </summary>
 public static class TagSeeder

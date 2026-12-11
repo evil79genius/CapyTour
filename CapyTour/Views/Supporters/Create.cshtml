@@ -16,10 +16,20 @@
 
     <fieldset class="mb-4">
         <legend class="h5">Chi sei</legend>
-        <div class="mb-3">
-            <label asp-for="Name" class="form-label">Nome *</label>
-            <input asp-for="Name" class="form-control" autocomplete="name" />
-            <span asp-validation-for="Name" class="text-danger"></span>
+        <div class="row g-3">
+            <div class="col-md-8">
+                <label asp-for="Name" class="form-label">Nome *</label>
+                <input asp-for="Name" class="form-control" autocomplete="name" />
+                <span asp-validation-for="Name" class="text-danger"></span>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="RegionId" class="form-label">Regione *</label>
+                <select asp-for="RegionId" class="form-select"
+                        asp-items="@(new SelectList(CapyData.Models.ItalianRegions.All, "Id", "Name"))">
+                    <option value="">Scegli…</option>
+                </select>
+                <span asp-validation-for="RegionId" class="text-danger"></span>
+            </div>
         </div>
     </fieldset>
 

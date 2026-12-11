@@ -23,74 +23,61 @@ public class ManageSupportersController(CapyDbContext dbContext) : Controller
 {
     private const string MessageKey = "ManageSupportersMessage";
 
+    /// <summary>
+    /// Pagina con filtri, mappa ed elenco paginato dei supporter visibili sulla mappa.
+    /// I filtri della query string sono solo lo stato iniziale: la ricerca avviene nel browser.
+    /// </summary>
     [HttpGet]
     public async Task<IActionResult> Index(SupporterSearchViewModel model, CancellationToken cancellationToken)
     {
-        var query = dbContext.Supporters.AsNoTracking();
+        ModelState.Clear();
+        model.AllTags = await LoadTagsAsync(cancellationToken);
+        model.AllRegions = await dbContext.Regions
+            .AsNoTracking()
+            .OrderBy(r => r.Name)
+            .Select(r => new ManagedRegion(r.Id, r.Name, r.Supporters.Count))
+            .ToListAsync(cancellationToken);
+        ViewData["Message"] = TempData[MessageKey];
+        return View(model);
+    }
 
-        var term = model.Q?.Trim().ToLower();
-        if (!string.IsNullOrEmpty(term))
-        {
-            // ToLower su entrambi i lati: ricerca senza distinzione tra maiuscole e minuscole anche su PostgreSQL.
-            query = query.Where(s =>
-                s.Name.ToLower().Contains(term)
-                || (s.Email != null && s.Email.ToLower().Contains(term))
-                || (s.Phone != null && s.Phone.ToLower().Contains(term))
-                || (s.DeltaChat != null && s.DeltaChat.ToLower().Contains(term))
-                || (s.OtherOffer != null && s.OtherOffer.ToLower().Contains(term))
-                || (s.Address != null && s.Address.ToLower().Contains(term))
-                || (s.ResolvedAddress != null && s.ResolvedAddress.ToLower().Contains(term)));
-        }
-
-        foreach (var tagId in model.TagIds.Distinct())
-            query = query.Where(s => s.Tags.Any(t => t.Id == tagId));
-
-        if (model.NoVisit)
-        {
-            query = query.Where(s => s.PlannedVisitOn == null);
-        }
-        else
-        {
-            if (model.VisitFrom is { } from)
-                query = query.Where(s => s.PlannedVisitOn >= from);
-            if (model.VisitTo is { } to)
-                query = query.Where(s => s.PlannedVisitOn <= to);
-        }
-
-        query = model.Sort switch
-        {
-            SupporterSort.PlannedVisit => query
-                .OrderBy(s => s.PlannedVisitOn == null)
-                .ThenBy(s => s.PlannedVisitOn)
-                .ThenBy(s => s.Name),
-            SupporterSort.Newest => query.OrderByDescending(s => s.CreatedAt),
-            _ => query.OrderBy(s => s.Name).ThenBy(s => s.Id),
-        };
-
-        model.Results = await query
-            .Select(s => new ManagedSupporterRow(
+    /// <summary>Tutti i supporter con i rispettivi tag, in JSON, per la mappa e l'elenco.</summary>
+    [HttpGet]
+    public async Task<IActionResult> Data(CancellationToken cancellationToken)
+    {
+        var tags = await LoadTagsAsync(cancellationToken);
+        var supporters = await dbContext.Supporters
+            .AsNoTracking()
+            .OrderBy(s => s.Name)
+            .Select(s => new ManagedSupporterItem(
                 s.Id,
                 s.Name,
                 s.Email,
                 s.Phone,
                 s.DeltaChat,
                 s.OtherOffer,
-                s.ResolvedAddress ?? s.Address,
-                s.Latitude != null && s.Longitude != null,
+                s.Address,
+                s.ResolvedAddress,
+                s.Latitude,
+                s.Longitude,
                 s.PlannedVisitOn,
                 s.CreatedAt,
-                s.Tags.OrderBy(t => t.Kind).ThenBy(t => t.Name).Select(t => t.Name).ToList()))
+                s.RegionId,
+                s.Tags.Select(t => t.Id).ToList()))
             .ToListAsync(cancellationToken);
-        model.AllTags = await LoadTagsAsync(cancellationToken);
 
-        ViewData["Message"] = TempData[MessageKey];
-        return View(model);
+        return Ok(new
+        {
+            tags = tags.Select(t => new { t.Id, t.Name, Kind = t.Kind.ToString().ToLowerInvariant() }),
+            regions = ItalianRegions.All.Select(r => new { r.Id, r.Name }),
+            supporters,
+        });
     }
 
     [HttpGet]
-    public async Task<IActionResult> Create(CancellationToken cancellationToken)
+    public async Task<IActionResult> Create(string? returnUrl, CancellationToken cancellationToken)
     {
-        return await EditView(new SupporterEditViewModel(), cancellationToken);
+        return await EditView(new SupporterEditViewModel { ReturnUrl = returnUrl }, cancellationToken);
     }
 
     [HttpPost]
@@ -109,11 +96,11 @@ public class ManageSupportersController(CapyDbContext dbContext) : Controller
         await dbContext.SaveChangesAsync(cancellationToken);
 
         TempData[MessageKey] = $"Supporter «{supporter.Name}» inserito.";
-        return RedirectToAction(nameof(Index));
+        return BackToIndex(model.ReturnUrl);
     }
 
     [HttpGet]
-    public async Task<IActionResult> Edit(int id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Edit(int id, string? returnUrl, CancellationToken cancellationToken)
     {
         var supporter = await dbContext.Supporters
             .AsNoTracking()
@@ -131,6 +118,7 @@ public class ManageSupportersController(CapyDbContext dbContext) : Controller
             DeltaChat = supporter.DeltaChat,
             OtherOffer = supporter.OtherOffer,
             PlannedVisitOn = supporter.PlannedVisitOn,
+            RegionId = supporter.RegionId,
             Address = supporter.Address,
             ResolvedAddress = supporter.ResolvedAddress,
             Latitude = SupporterEditViewModel.FormatCoordinate(supporter.Latitude),
@@ -141,6 +129,7 @@ public class ManageSupportersController(CapyDbContext dbContext) : Controller
             OsmId = supporter.OsmId,
             TagIds = supporter.Tags.Select(t => t.Id).ToList(),
             CreatedAt = supporter.CreatedAt,
+            ReturnUrl = returnUrl,
         };
         return await EditView(model, cancellationToken);
     }
@@ -165,12 +154,12 @@ public class ManageSupportersController(CapyDbContext dbContext) : Controller
         await dbContext.SaveChangesAsync(cancellationToken);
 
         TempData[MessageKey] = $"Supporter «{supporter.Name}» aggiornato.";
-        return RedirectToAction(nameof(Index));
+        return BackToIndex(model.ReturnUrl);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Delete(int id, string? returnUrl, CancellationToken cancellationToken)
     {
         var supporter = await dbContext.Supporters.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
         if (supporter is null)
@@ -180,12 +169,30 @@ public class ManageSupportersController(CapyDbContext dbContext) : Controller
         await dbContext.SaveChangesAsync(cancellationToken);
 
         TempData[MessageKey] = $"Supporter «{supporter.Name}» eliminato.";
-        return RedirectToAction(nameof(Index));
+        return BackToIndex(returnUrl);
+    }
+
+    /// <summary>
+    /// Torna alla ricerca con i filtri e la vista della mappa di prima, se l'indirizzo di ritorno è una pagina
+    /// di questo controller; altrimenti alla ricerca iniziale.
+    /// </summary>
+    private IActionResult BackToIndex(string? returnUrl) =>
+        IsIndexUrl(returnUrl) ? LocalRedirect(returnUrl!) : RedirectToAction(nameof(Index));
+
+    private bool IsIndexUrl(string? url)
+    {
+        if (!Url.IsLocalUrl(url))
+            return false;
+        var index = Url.Action(nameof(Index))!;
+        return url!.StartsWith(index, StringComparison.OrdinalIgnoreCase)
+               && (url.Length == index.Length || url[index.Length] is '?' or '/' or '#');
     }
 
     private async Task<IActionResult> EditView(SupporterEditViewModel model, CancellationToken cancellationToken)
     {
         model.AllTags = await LoadTagsAsync(cancellationToken);
+        if (!IsIndexUrl(model.ReturnUrl))
+            model.ReturnUrl = null;
         return View("Edit", model);
     }
 
@@ -205,6 +212,7 @@ public class ManageSupportersController(CapyDbContext dbContext) : Controller
         supporter.DeltaChat = Clean(model.DeltaChat);
         supporter.OtherOffer = Clean(model.OtherOffer);
         supporter.PlannedVisitOn = model.PlannedVisitOn;
+        supporter.RegionId = model.RegionId!.Value;
         supporter.Address = Clean(model.Address);
 
         var latitude = SupporterEditViewModel.ParseCoordinate(model.Latitude);

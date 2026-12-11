@@ -16,6 +16,7 @@
     const geocodedLongitude = field('GeocodedLongitude');
     const osmType = field('OsmType');
     const osmId = field('OsmId');
+    const region = field('RegionId');
     const status = field('location-status');
     const geocodeButton = field('geocode-button');
 
@@ -70,6 +71,12 @@
         }
     };
 
+    // Propone la regione in cui si trova la posizione; resta modificabile.
+    const setRegion = regionId => {
+        if (regionId && region.querySelector(`option[value="${regionId}"]`))
+            region.value = String(regionId);
+    };
+
     let describeAbort = null;
     const describe = async (lat, lon) => {
         describeAbort?.abort();
@@ -81,6 +88,7 @@
             const data = await response.json().catch(() => ({}));
             if (response.ok && data.displayName) {
                 resolved.value = data.displayName;
+                setRegion(data.regionId);
                 setStatus('Posizione aggiornata.', 'success');
             } else {
                 setStatus(data.error || 'Nessuna descrizione trovata per questa posizione.', 'warning');
@@ -118,6 +126,7 @@
             osmType.value = data.osmType || '';
             osmId.value = data.osmId || '';
             resolved.value = data.displayName || '';
+            setRegion(data.regionId);
             placeMarker(data.lat, data.lon, { zoom: 17 });
             setStatus('Indirizzo trovato: ' + (data.displayName || ''), 'success');
         } catch {

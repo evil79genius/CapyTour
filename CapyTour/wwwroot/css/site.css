@@ -30,7 +30,7 @@ body {
   text-align: start;
 }
 
-/* Mappa dei supporter: schede dei pin (le bolle usano lo stile di Leaflet.markercluster). */
+/* Gestione supporter: schede dei pin sulla mappa (le bolle usano lo stile di Leaflet.markercluster). */
 .supporter-card-name {
   font-weight: 600;
   font-size: 1rem;

@@ -120,20 +120,17 @@ public class SupportersController(
             Longitude = location is null ? null : pinLongitude,
             OsmType = location?.OsmType,
             OsmId = location?.OsmId,
+            // Scelta dall'utente: il modulo propone quella dell'indirizzo verificato, ma può essere cambiata.
+            RegionId = model.RegionId!.Value,
             CreatedAt = DateTimeOffset.UtcNow,
         };
 
-        // Vitto, alloggio e regione sono memorizzati come tag predefiniti.
-        // La regione è quella dell'indirizzo verificato o, se non nota, del punto in cui è stato spostato il pin.
+        // Vitto e alloggio sono memorizzati come tag predefiniti.
         var tagCodes = new List<string>();
         if (model.OffersFood)
             tagCodes.Add(TagCodes.Food);
         if (model.OffersLodging)
             tagCodes.Add(TagCodes.Lodging);
-        var region = TagCodes.FindRegion(location?.RegionCode, location?.State)
-                     ?? TagCodes.FindRegion(pinPlace?.RegionCode, pinPlace?.State);
-        if (region is not null)
-            tagCodes.Add(region.Code);
 
         if (tagCodes.Count > 0)
         {
@@ -202,6 +199,7 @@ public class SupportersController(
                 lon = result.Longitude,
                 osmType = result.OsmType,
                 osmId = result.OsmId,
+                regionId = ItalianRegions.Find(result.RegionCode, result.State)?.Id,
             });
         }
         catch (GeocodingUnavailableException)
@@ -230,7 +228,11 @@ public class SupportersController(
             if (result is null)
                 return NotFound(new { error = "Nessun luogo trovato in questa posizione." });
 
-            return Ok(new { displayName = result.DisplayName });
+            return Ok(new
+            {
+                displayName = result.DisplayName,
+                regionId = ItalianRegions.Find(result.RegionCode, result.State)?.Id,
+            });
         }
         catch (GeocodingUnavailableException)
         {
