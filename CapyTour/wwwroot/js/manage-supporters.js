@@ -30,6 +30,8 @@
     const sortInput = $('Sort');
     const tagInputs = Array.from(document.querySelectorAll('.js-tag-filter'));
     const regionInputs = Array.from(document.querySelectorAll('.js-region-filter'));
+    const regionSummary = $('region-filter-summary');
+    const regionClear = $('region-filter-clear');
     const resetLink = $('search-reset');
     const fitInput = $('fit-results');
     const pageSizeInput = $('page-size');
@@ -397,6 +399,33 @@
             a.href = withReturn(createUrl);
     }
 
+    // ---------------------------------------------------------------- menu delle regioni
+
+    // Testo del menu chiuso: tutte, i nomi scelti, oppure i primi nomi e quante altre.
+    function updateRegionSummary() {
+        if (!regionSummary) return;
+        const names = regionInputs.filter(i => i.checked).map(i => i.dataset.name);
+        regionSummary.textContent = names.length === 0
+            ? 'Tutte le regioni'
+            : names.length <= 3
+                ? names.join(', ')
+                : names.slice(0, 2).join(', ') + ' e altre ' + (names.length - 2);
+        regionSummary.closest('button').title = names.join(', ');
+    }
+
+    for (const input of regionInputs)
+        input.addEventListener('change', updateRegionSummary);
+
+    if (regionClear) {
+        regionClear.addEventListener('click', () => {
+            for (const input of regionInputs) input.checked = false;
+            updateRegionSummary();
+            applyFilters({ fit: fitInput.checked });
+        });
+    }
+
+    updateRegionSummary();
+
     // ---------------------------------------------------------------- eventi
 
     form.addEventListener('submit', event => {
@@ -440,6 +469,7 @@
         noVisitInput.checked = false;
         visitFromInput.disabled = visitToInput.disabled = false;
         for (const input of [...regionInputs, ...tagInputs]) input.checked = false;
+        updateRegionSummary();
         applyFilters({ fit: fitInput.checked });
     });
 

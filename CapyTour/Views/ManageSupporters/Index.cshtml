@@ -67,18 +67,39 @@
 
     @if (regions.Count > 0)
     {
-        <fieldset class="mt-2">
-            <legend class="h6 mb-1">Regione <small class="text-muted fw-normal">(basta una delle regioni scelte)</small></legend>
-            <div class="d-flex flex-wrap align-items-center gap-1">
-                @foreach (var region in regions)
-                {
-                    var id = "search-region-" + region.Id;
-                    <input type="checkbox" class="btn-check js-region-filter" name="RegionIds" id="@id" value="@region.Id" autocomplete="off"
-                           checked="@Model.RegionIds.Contains(region.Id)" />
-                    <label class="btn btn-sm btn-outline-secondary" for="@id">@region.Name <span class="badge text-bg-light">@region.SupporterCount</span></label>
-                }
+        @* Menu a tendina a selezione multipla: resta aperto mentre si scelgono le regioni (data-bs-auto-close="outside"). *@
+        <div class="mt-2">
+            <label class="form-label" for="region-filter-toggle">
+                Regione <small class="text-muted">(basta una delle regioni scelte)</small>
+            </label>
+            <div class="dropdown w-100">
+                <button type="button" class="form-select text-start text-truncate w-100" id="region-filter-toggle"
+                        data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                    <span id="region-filter-summary">@(Model.RegionIds.Count == 0 ? "Tutte le regioni" : string.Join(", ", regions.Where(r => Model.RegionIds.Contains(r.Id)).Select(r => r.Name)))</span>
+                </button>
+                <div class="dropdown-menu w-100 p-2 shadow-sm" aria-labelledby="region-filter-toggle"
+                     style="max-height: 360px; overflow-y: auto;">
+                    <div class="d-flex justify-content-between align-items-center px-2 pb-1 mb-1 border-bottom">
+                        <span class="small text-muted">Scegli una o più regioni</span>
+                        <button type="button" class="btn btn-sm btn-link p-0" id="region-filter-clear">Tutte le regioni</button>
+                    </div>
+                    <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-0">
+                        @foreach (var region in regions)
+                        {
+                            var id = "search-region-" + region.Id;
+                            <div class="col">
+                                <label class="dropdown-item d-flex align-items-center gap-2 rounded" for="@id">
+                                    <input type="checkbox" class="form-check-input m-0 js-region-filter" name="RegionIds" id="@id" value="@region.Id"
+                                           data-name="@region.Name" autocomplete="off" checked="@Model.RegionIds.Contains(region.Id)" />
+                                    <span class="flex-grow-1 text-truncate">@region.Name</span>
+                                    <span class="badge text-bg-light">@region.SupporterCount</span>
+                                </label>
+                            </div>
+                        }
+                    </div>
+                </div>
             </div>
-        </fieldset>
+        </div>
     }
 
     @if (tagGroups.Count > 0)
