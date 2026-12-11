@@ -5,8 +5,10 @@ using CapyTour.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
@@ -45,6 +47,7 @@ public class SupportersController(
             return CreateView(model);
 
         GeocodingResult? location = null;
+        GeocodingResult? pinPlace = null;
         string? pinDescription = null;
         double pinLatitude = 0, pinLongitude = 0;
         if (model.RequiresAddress)
@@ -91,9 +94,9 @@ public class SupportersController(
             {
                 try
                 {
-                    var reverse = await geocoder.ReverseAsync(pinLatitude, pinLongitude, cancellationToken);
-                    if (reverse is not null)
-                        pinDescription = reverse.DisplayName;
+                    pinPlace = await geocoder.ReverseAsync(pinLatitude, pinLongitude, cancellationToken);
+                    if (pinPlace is not null)
+                        pinDescription = pinPlace.DisplayName;
                 }
                 catch (GeocodingUnavailableException)
                 {
@@ -108,8 +111,6 @@ public class SupportersController(
             Email = Clean(model.Email),
             Phone = Clean(model.Phone),
             DeltaChat = Clean(model.DeltaChat),
-            OffersFood = model.OffersFood,
-            OffersLodging = model.OffersLodging,
             OtherOffer = Clean(model.OtherOffer),
             Address = location is null ? null : Clean(model.Address),
             ResolvedAddress = pinDescription,
@@ -121,6 +122,25 @@ public class SupportersController(
             OsmId = location?.OsmId,
             CreatedAt = DateTimeOffset.UtcNow,
         };
+
+        // Vitto, alloggio e regione sono memorizzati come tag predefiniti.
+        // La regione è quella dell'indirizzo verificato o, se non nota, del punto in cui è stato spostato il pin.
+        var tagCodes = new List<string>();
+        if (model.OffersFood)
+            tagCodes.Add(TagCodes.Food);
+        if (model.OffersLodging)
+            tagCodes.Add(TagCodes.Lodging);
+        var region = TagCodes.FindRegion(location?.RegionCode, location?.State)
+                     ?? TagCodes.FindRegion(pinPlace?.RegionCode, pinPlace?.State);
+        if (region is not null)
+            tagCodes.Add(region.Code);
+
+        if (tagCodes.Count > 0)
+        {
+            var tags = await dbContext.Tags.Where(t => t.Code != null && tagCodes.Contains(t.Code)).ToListAsync(cancellationToken);
+            foreach (var tag in tags)
+                supporter.Tags.Add(tag);
+        }
 
         dbContext.Supporters.Add(supporter);
         await dbContext.SaveChangesAsync(cancellationToken);

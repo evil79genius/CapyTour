@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace CapyData.Models;
 
@@ -17,8 +18,7 @@ public class Supporter
     public string? DeltaChat { get; set; }
 
     // Disponibilità: non esclusive, almeno una deve essere valorizzata.
-    public bool OffersFood { get; set; }
-    public bool OffersLodging { get; set; }
+    // Vitto e alloggio sono rappresentati dai tag predefiniti (TagCodes.Food, TagCodes.Lodging).
     public string? OtherOffer { get; set; }
 
     // Indirizzo (obbligatorio se si offre vitto e/o alloggio), geolocalizzato su OpenStreetMap.
@@ -36,4 +36,7 @@ public class Supporter
     public long? OsmId { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>Tag associati: disponibilità (vitto, alloggio), regione e tag liberi.</summary>
+    public ICollection<Tag> Tags { get; set; } = [];
 }

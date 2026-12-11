@@ -14,7 +14,11 @@ using System.Threading.Tasks;
 
 namespace CapyTour.Services;
 
-public record GeocodingResult(string DisplayName, double Latitude, double Longitude, string OsmType, long OsmId);
+/// <param name="RegionCode">Codice ISO 3166-2 della regione (es. "IT-25"), se noto.</param>
+/// <param name="State">Nome della regione/stato restituito da OpenStreetMap, se noto.</param>
+public record GeocodingResult(
+    string DisplayName, double Latitude, double Longitude, string OsmType, long OsmId,
+    string? RegionCode = null, string? State = null);
 
 public record AddressSuggestion(string Label, double Latitude, double Longitude, string OsmType, long OsmId);
 
@@ -133,7 +137,7 @@ public class NominatimGeocodingService(
         if (normalized.Length == 0)
             return Task.FromResult<GeocodingResult?>(null);
 
-        var url = $"search?format=jsonv2&limit=1&q={Uri.EscapeDataString(normalized)}";
+        var url = $"search?format=jsonv2&addressdetails=1&limit=1&q={Uri.EscapeDataString(normalized)}";
         var countryCodes = options.Value.CountryCodes;
         if (!string.IsNullOrWhiteSpace(countryCodes))
             url += "&countrycodes=" + Uri.EscapeDataString(countryCodes);
@@ -148,7 +152,7 @@ public class NominatimGeocodingService(
         if (type is null || osmId <= 0)
             return Task.FromResult<GeocodingResult?>(null);
 
-        var url = $"lookup?format=jsonv2&osm_ids={char.ToUpperInvariant(type[0])}{osmId}";
+        var url = $"lookup?format=jsonv2&addressdetails=1&osm_ids={char.ToUpperInvariant(type[0])}{osmId}";
         return QueryAsync<NominatimPlace[]>($"lookup:{type}:{osmId}", url,
             places => places is { Length: > 0 } ? ToResult(places[0]) : null, cancellationToken);
     }
@@ -158,7 +162,7 @@ public class NominatimGeocodingService(
         // Arrotondamento a ~1 m: sufficiente per la descrizione e utile per il caching.
         var lat = Math.Round(latitude, 5).ToString(CultureInfo.InvariantCulture);
         var lon = Math.Round(longitude, 5).ToString(CultureInfo.InvariantCulture);
-        var url = $"reverse?format=jsonv2&zoom=18&lat={lat}&lon={lon}";
+        var url = $"reverse?format=jsonv2&addressdetails=1&zoom=18&lat={lat}&lon={lon}";
         return QueryAsync<NominatimPlace>($"reverse:{lat}:{lon}", url,
             place => place is { Error: null } ? ToResult(place) : null, cancellationToken);
     }
@@ -166,7 +170,7 @@ public class NominatimGeocodingService(
     private async Task<GeocodingResult?> QueryAsync<T>(
         string cacheKey, string url, Func<T?, GeocodingResult?> map, CancellationToken cancellationToken)
     {
-        cacheKey = "nominatim:" + cacheKey;
+        cacheKey = "nominatim:v2:" + cacheKey;
         if (cache.TryGetValue(cacheKey, out GeocodingResult? cached))
             return cached;
 
@@ -216,7 +220,8 @@ public class NominatimGeocodingService(
             return null;
         }
 
-        return new GeocodingResult(place.DisplayName, lat, lon, OsmTypes.Normalize(place.OsmType) ?? "", place.OsmId);
+        return new GeocodingResult(place.DisplayName, lat, lon, OsmTypes.Normalize(place.OsmType) ?? "", place.OsmId,
+            place.Address?.RegionCode, place.Address?.State);
     }
 
     private sealed class NominatimPlace
@@ -227,6 +232,14 @@ public class NominatimGeocodingService(
         [JsonPropertyName("osm_type")] public string? OsmType { get; set; }
         [JsonPropertyName("osm_id")] public long OsmId { get; set; }
         [JsonPropertyName("error")] public string? Error { get; set; }
+        [JsonPropertyName("address")] public NominatimAddress? Address { get; set; }
+    }
+
+    private sealed class NominatimAddress
+    {
+        [JsonPropertyName("state")] public string? State { get; set; }
+        // Codice ISO 3166-2 della suddivisione di livello 4 (in Italia la regione).
+        [JsonPropertyName("ISO3166-2-lvl4")] public string? RegionCode { get; set; }
     }
 }
 

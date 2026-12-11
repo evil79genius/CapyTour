@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using System.Collections.Generic;
 
 namespace CapyData;
 
@@ -12,6 +13,7 @@ public class CapyDbContext : IdentityDbContext<Capybara, HerdRole, int>
     }
 
     public DbSet<Supporter> Supporters => Set<Supporter>();
+    public DbSet<Tag> Tags => Set<Tag>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -29,6 +31,27 @@ public class CapyDbContext : IdentityDbContext<Capybara, HerdRole, int>
             entity.Property(s => s.ResolvedAddress).HasMaxLength(1000);
             entity.Property(s => s.OsmType).HasMaxLength(20);
             entity.HasIndex(s => s.CreatedAt);
+            entity.HasMany(s => s.Tags)
+                .WithMany(t => t.Supporters)
+                .UsingEntity<Dictionary<string, object>>(
+                    "SupporterTags",
+                    right => right.HasOne<Tag>().WithMany().HasForeignKey("TagId").OnDelete(DeleteBehavior.Cascade),
+                    left => left.HasOne<Supporter>().WithMany().HasForeignKey("SupporterId").OnDelete(DeleteBehavior.Cascade),
+                    join =>
+                    {
+                        join.ToTable("SupporterTags");
+                        join.HasKey("SupporterId", "TagId");
+                        join.HasIndex("TagId");
+                    });
+        });
+
+        builder.Entity<Tag>(entity =>
+        {
+            entity.ToTable("Tags");
+            entity.Property(t => t.Name).HasMaxLength(100).IsRequired();
+            entity.Property(t => t.Code).HasMaxLength(20);
+            entity.HasIndex(t => t.Name).IsUnique();
+            entity.HasIndex(t => t.Code).IsUnique();
         });
 
         builder.Entity<Capybara>(entity =>

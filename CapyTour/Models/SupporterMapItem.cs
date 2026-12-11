@@ -1,4 +1,6 @@
+using CapyData.Models;
 using System;
+using System.Collections.Generic;
 
 namespace CapyTour.Models;
 
@@ -11,11 +13,20 @@ public record SupporterMapItem(
     string? Email,
     string? Phone,
     string? DeltaChat,
-    bool OffersFood,
-    bool OffersLodging,
     string? OtherOffer,
     string? Address,
     string? ResolvedAddress,
     double? Latitude,
     double? Longitude,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    IReadOnlyList<int> TagIds);
+
+/// <summary>
+/// Tag disponibile come filtro sulla mappa, con il numero di supporter a cui è associato.
+/// </summary>
+public record SupporterMapTag(int Id, string Name, TagKind Kind, int SupporterCount);
+
+/// <summary>
+/// Pagina della mappa: tag per i filtri e supporter senza posizione (elencati sotto la mappa).
+/// </summary>
+public record SupportersMapViewModel(IReadOnlyList<SupporterMapTag> Tags, IReadOnlyList<SupporterMapItem> Unlocated);

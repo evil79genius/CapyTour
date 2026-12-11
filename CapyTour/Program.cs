@@ -163,6 +163,7 @@ public static class Program
             var dbContext = scope.ServiceProvider.GetRequiredService<CapyDbContext>();
             await dbContext.Database.MigrateAsync(cancellationToken);
             await HerdRoleSeeder.SeedRolesAsync(scope.ServiceProvider);
+            await TagSeeder.SeedTagsAsync(scope.ServiceProvider, cancellationToken);
         }
 
         await app.RunAsync();

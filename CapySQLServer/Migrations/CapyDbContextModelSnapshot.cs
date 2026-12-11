@@ -171,12 +171,6 @@ namespace CapySQLServer.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
-                    b.Property<bool>("OffersFood")
-                        .HasColumnType("bit");
-
-                    b.Property<bool>("OffersLodging")
-                        .HasColumnType("bit");
-
                     b.Property<long?>("OsmId")
                         .HasColumnType("bigint");
 
@@ -201,6 +195,38 @@ namespace CapySQLServer.Migrations
                     b.HasIndex("CreatedAt");
 
                     b.ToTable("Supporters", (string)null);
+                });
+
+            modelBuilder.Entity("CapyData.Models.Tag", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasFilter("[Code] IS NOT NULL");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("Tags", (string)null);
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<int>", b =>
@@ -306,6 +332,21 @@ namespace CapySQLServer.Migrations
                     b.ToTable("CapybaraTokens", (string)null);
                 });
 
+            modelBuilder.Entity("SupporterTags", b =>
+                {
+                    b.Property<int>("SupporterId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TagId")
+                        .HasColumnType("int");
+
+                    b.HasKey("SupporterId", "TagId");
+
+                    b.HasIndex("TagId");
+
+                    b.ToTable("SupporterTags", (string)null);
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<int>", b =>
                 {
                     b.HasOne("CapyData.Models.HerdRole", null)
@@ -353,6 +394,21 @@ namespace CapySQLServer.Migrations
                     b.HasOne("CapyData.Models.Capybara", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SupporterTags", b =>
+                {
+                    b.HasOne("CapyData.Models.Supporter", null)
+                        .WithMany()
+                        .HasForeignKey("SupporterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CapyData.Models.Tag", null)
+                        .WithMany()
+                        .HasForeignKey("TagId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
