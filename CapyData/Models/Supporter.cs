@@ -37,6 +37,12 @@ public class Supporter
 
     public DateTimeOffset CreatedAt { get; set; }
 
+    /// <summary>
+    /// Data in cui si programma di visitare il luogo. Gestita solo dal branco (HerdLeader/Matriarch),
+    /// non compilabile dal modulo pubblico.
+    /// </summary>
+    public DateOnly? PlannedVisitOn { get; set; }
+
     /// <summary>Tag associati: disponibilità (vitto, alloggio), regione e tag liberi.</summary>
     public ICollection<Tag> Tags { get; set; } = [];
 }

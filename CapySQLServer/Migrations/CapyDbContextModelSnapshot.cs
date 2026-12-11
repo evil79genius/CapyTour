@@ -186,6 +186,9 @@ namespace CapySQLServer.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<DateOnly?>("PlannedVisitOn")
+                        .HasColumnType("date");
+
                     b.Property<string>("ResolvedAddress")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
@@ -193,6 +196,8 @@ namespace CapySQLServer.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedAt");
+
+                    b.HasIndex("PlannedVisitOn");
 
                     b.ToTable("Supporters", (string)null);
                 });

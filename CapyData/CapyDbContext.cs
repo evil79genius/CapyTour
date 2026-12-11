@@ -31,6 +31,7 @@ public class CapyDbContext : IdentityDbContext<Capybara, HerdRole, int>
             entity.Property(s => s.ResolvedAddress).HasMaxLength(1000);
             entity.Property(s => s.OsmType).HasMaxLength(20);
             entity.HasIndex(s => s.CreatedAt);
+            entity.HasIndex(s => s.PlannedVisitOn);
             entity.HasMany(s => s.Tags)
                 .WithMany(t => t.Supporters)
                 .UsingEntity<Dictionary<string, object>>(

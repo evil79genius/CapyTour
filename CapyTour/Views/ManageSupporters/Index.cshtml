@@ -1,0 +1,127 @@
+@using CapyData.Models
+@model SupporterSearchViewModel
+@{
+    ViewData["Title"] = "Gestione supporter";
+    var tagGroups = new[]
+    {
+        (Title: "Disponibilità", Tags: Model.AllTags.Where(t => t.Kind == TagKind.Offer).ToList()),
+        (Title: "Regioni", Tags: Model.AllTags.Where(t => t.Kind == TagKind.Region && (t.SupporterCount > 0 || Model.TagIds.Contains(t.Id))).ToList()),
+        (Title: "Altri tag", Tags: Model.AllTags.Where(t => t.Kind == TagKind.Custom).ToList()),
+    }.Where(g => g.Tags.Count > 0).ToList();
+}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="mb-0">Gestione supporter</h1>
+    <a asp-action="Create" class="btn btn-primary">Nuovo supporter</a>
+</div>
+
+@if (ViewData["Message"] is string message)
+{
+    <div class="alert alert-success" role="status">@message</div>
+}
+
+<form asp-action="Index" method="get" class="card card-body mb-3">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-5">
+            <label asp-for="Q" class="form-label">Cerca</label>
+            <input asp-for="Q" class="form-control" type="search" placeholder="Nome, contatti, offerta, indirizzo" />
+        </div>
+        <div class="col-6 col-md-2">
+            <label asp-for="VisitFrom" class="form-label">Visita dal</label>
+            <input asp-for="VisitFrom" class="form-control" type="date" />
+        </div>
+        <div class="col-6 col-md-2">
+            <label asp-for="VisitTo" class="form-label">Visita al</label>
+            <input asp-for="VisitTo" class="form-control" type="date" />
+        </div>
+        <div class="col-md-3">
+            <label asp-for="Sort" class="form-label">Ordina per</label>
+            <select asp-for="Sort" class="form-select">
+                <option value="@SupporterSort.Name">Nome</option>
+                <option value="@SupporterSort.PlannedVisit">Visita programmata</option>
+                <option value="@SupporterSort.Newest">Più recenti</option>
+            </select>
+        </div>
+    </div>
+    <div class="form-check mt-2">
+        <input asp-for="NoVisit" class="form-check-input" />
+        <label asp-for="NoVisit" class="form-check-label">Solo senza visita programmata</label>
+    </div>
+
+    @if (tagGroups.Count > 0)
+    {
+        <fieldset class="mt-2">
+            <legend class="h6 mb-1">Tag <small class="text-muted fw-normal">(il supporter deve averli tutti)</small></legend>
+            @foreach (var group in tagGroups)
+            {
+                <div class="d-flex flex-wrap align-items-center gap-1 mb-1">
+                    <span class="small text-muted me-1">@group.Title:</span>
+                    @foreach (var tag in group.Tags)
+                    {
+                        var id = "search-tag-" + tag.Id;
+                        <input type="checkbox" class="btn-check" name="TagIds" id="@id" value="@tag.Id" autocomplete="off"
+                               checked="@Model.TagIds.Contains(tag.Id)" />
+                        <label class="btn btn-sm btn-outline-secondary" for="@id">@tag.Name <span class="badge text-bg-light">@tag.SupporterCount</span></label>
+                    }
+                </div>
+            }
+        </fieldset>
+    }
+
+    <div class="mt-2">
+        <button type="submit" class="btn btn-secondary">Cerca</button>
+        @if (Model.HasFilters)
+        {
+            <a asp-action="Index" class="btn btn-link">Azzera</a>
+        }
+    </div>
+</form>
+
+<p class="text-muted small">@Model.Results.Count supporter trovati.</p>
+
+@if (Model.Results.Count > 0)
+{
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>Nome</th>
+                    <th>Contatti</th>
+                    <th>Offre</th>
+                    <th>Luogo</th>
+                    <th>Tag</th>
+                    <th>Visita</th>
+                    <th>Inserito il</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var s in Model.Results)
+                {
+                    <tr>
+                        <td><a asp-action="Edit" asp-route-id="@s.Id">@s.Name</a></td>
+                        <td class="text-break small">
+                            @if (s.Email is not null) { <div><a href="mailto:@s.Email">@s.Email</a></div> }
+                            @if (s.Phone is not null) { <div><a href="tel:@s.Phone">@s.Phone</a></div> }
+                            @if (s.DeltaChat is not null) { <div>Delta Chat: @s.DeltaChat</div> }
+                        </td>
+                        <td class="text-break small">@s.OtherOffer</td>
+                        <td class="text-break small">
+                            @s.Address
+                            @if (!s.HasLocation && s.Address is not null) { <span class="badge text-bg-warning">senza pin</span> }
+                        </td>
+                        <td>
+                            @foreach (var tag in s.TagNames)
+                            {
+                                <span class="badge text-bg-secondary fw-normal">@tag</span>
+                            }
+                        </td>
+                        <td class="text-nowrap">@s.PlannedVisitOn?.ToString("dd/MM/yyyy")</td>
+                        <td class="text-nowrap small">@s.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                        <td><a asp-action="Edit" asp-route-id="@s.Id" class="btn btn-sm btn-outline-primary">Modifica</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
