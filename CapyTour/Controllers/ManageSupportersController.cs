@@ -21,7 +21,8 @@ namespace CapyTour.Controllers;
 [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
 public class ManageSupportersController(CapyDbContext dbContext) : Controller
 {
-    private const string MessageKey = "ManageSupportersMessage";
+    /// <summary>Chiave TempData del messaggio di esito, mostrato dalla pagina a cui si torna.</summary>
+    public const string MessageKey = "ManageSupportersMessage";
 
     /// <summary>
     /// Pagina con filtri, mappa ed elenco paginato dei supporter visibili sulla mappa.
@@ -173,25 +174,27 @@ public class ManageSupportersController(CapyDbContext dbContext) : Controller
     }
 
     /// <summary>
-    /// Torna alla ricerca con i filtri e la vista della mappa di prima, se l'indirizzo di ritorno è una pagina
-    /// di questo controller; altrimenti alla ricerca iniziale.
+    /// Torna alla pagina di partenza (ricerca con i filtri e la vista della mappa di prima, oppure calendario
+    /// delle visite), se l'indirizzo di ritorno è valido; altrimenti alla ricerca iniziale.
     /// </summary>
     private IActionResult BackToIndex(string? returnUrl) =>
-        IsIndexUrl(returnUrl) ? LocalRedirect(returnUrl!) : RedirectToAction(nameof(Index));
+        IsReturnUrl(returnUrl) ? LocalRedirect(returnUrl!) : RedirectToAction(nameof(Index));
 
-    private bool IsIndexUrl(string? url)
+    /// <summary>Si torna solo alla ricerca dei supporter o al calendario delle visite.</summary>
+    private bool IsReturnUrl(string? url)
     {
         if (!Url.IsLocalUrl(url))
             return false;
-        var index = Url.Action(nameof(Index))!;
-        return url!.StartsWith(index, StringComparison.OrdinalIgnoreCase)
-               && (url.Length == index.Length || url[index.Length] is '?' or '/' or '#');
+        return new[] { Url.Action(nameof(Index)), Url.Action(nameof(VisitsCalendarController.Index), "VisitsCalendar") }
+            .OfType<string>()
+            .Any(page => url!.StartsWith(page, StringComparison.OrdinalIgnoreCase)
+                         && (url.Length == page.Length || url[page.Length] is '?' or '/' or '#'));
     }
 
     private async Task<IActionResult> EditView(SupporterEditViewModel model, CancellationToken cancellationToken)
     {
         model.AllTags = await LoadTagsAsync(cancellationToken);
-        if (!IsIndexUrl(model.ReturnUrl))
+        if (!IsReturnUrl(model.ReturnUrl))
             model.ReturnUrl = null;
         return View("Edit", model);
     }

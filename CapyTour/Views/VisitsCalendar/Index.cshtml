@@ -1,0 +1,48 @@
+@{
+    ViewData["Title"] = "Calendario visite";
+}
+
+<h1>Calendario visite</h1>
+
+@if (ViewData["Message"] is string message)
+{
+    <div class="alert alert-success alert-dismissible" role="status">
+        @message
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Chiudi"></button>
+    </div>
+}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+    <div class="d-flex align-items-center gap-2">
+        <div class="btn-group" role="group" aria-label="Spostamento nel calendario">
+            <button type="button" class="btn btn-outline-secondary" id="calendar-prev" aria-label="Periodo precedente">‹</button>
+            <button type="button" class="btn btn-outline-secondary" id="calendar-today">Oggi</button>
+            <button type="button" class="btn btn-outline-secondary" id="calendar-next" aria-label="Periodo successivo">›</button>
+        </div>
+        <h2 class="h5 mb-0" id="calendar-title" aria-live="polite"></h2>
+    </div>
+    <div class="btn-group" role="group" aria-label="Visualizzazione">
+        <input type="radio" class="btn-check" name="calendar-view" id="calendar-view-month" value="month" autocomplete="off" checked />
+        <label class="btn btn-outline-primary" for="calendar-view-month">Mese</label>
+        <input type="radio" class="btn-check" name="calendar-view" id="calendar-view-week" value="week" autocomplete="off" />
+        <label class="btn btn-outline-primary" for="calendar-view-week">Settimana</label>
+    </div>
+</div>
+
+<fieldset class="mb-2" id="tag-filters" hidden>
+    <legend class="h6 mb-1">
+        Filtra per tag
+        <small class="text-muted fw-normal">(nello stesso gruppo basta uno dei tag scelti; tra gruppi diversi devono valere tutti)</small>
+    </legend>
+    <div id="tag-filter-groups"></div>
+    <button type="button" class="btn btn-sm btn-link px-0" id="tag-filters-reset" hidden>Azzera i filtri</button>
+</fieldset>
+
+<div id="calendar-status" class="small text-muted mb-2" role="status" aria-live="polite">Caricamento…</div>
+<div id="calendar" class="visits-calendar"></div>
+
+@section Scripts {
+    <script src="~/js/visits-calendar.js" asp-append-version="true"
+            data-data-url="@Url.Action("Data")"
+            data-edit-url="@Url.Action("Edit", "ManageSupporters")"></script>
+}
