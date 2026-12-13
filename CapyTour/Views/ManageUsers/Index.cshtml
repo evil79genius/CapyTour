@@ -1,0 +1,160 @@
+@using CapyData.Models
+@model ManageUsersViewModel
+@{
+    ViewData["Title"] = "Gestione utenti";
+    var message = ViewData["Message"] as string;
+    var messageIsError = ViewData["MessageIsError"] as bool? ?? false;
+}
+
+<h1 class="mb-3">Gestione utenti</h1>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert @(messageIsError ? "alert-danger" : "alert-success") alert-dismissible fade show" role="alert">
+        @message
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Chiudi"></button>
+    </div>
+}
+
+<div class="card mb-4">
+    <div class="card-header">Nuovo utente</div>
+    <div class="card-body">
+        <form asp-action="Create" method="post">
+            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+            <div class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <label asp-for="NewUser.Email" class="form-label"></label>
+                    <input asp-for="NewUser.Email" class="form-control" type="email" autocomplete="off" />
+                    <span asp-validation-for="NewUser.Email" class="text-danger"></span>
+                </div>
+                <div class="col-md-3">
+                    <label asp-for="NewUser.Nickname" class="form-label"></label>
+                    <input asp-for="NewUser.Nickname" class="form-control" autocomplete="off" />
+                    <span asp-validation-for="NewUser.Nickname" class="text-danger"></span>
+                </div>
+                <div class="col-md-3">
+                    <div class="form-label">Ruoli</div>
+                    @foreach (var role in Model.AllRoles)
+                    {
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="checkbox" name="NewUser.Roles" value="@role" id="new-role-@role"
+                                   checked="@Model.NewUser.Roles.Contains(role)" />
+                            <label class="form-check-label" for="new-role-@role">@role</label>
+                        </div>
+                    }
+                    <span asp-validation-for="NewUser.Roles" class="text-danger d-block"></span>
+                </div>
+                <div class="col-md-2 text-md-end">
+                    <button type="submit" class="btn btn-primary">Crea utente</button>
+                </div>
+            </div>
+            <div class="form-text mt-2">
+                L'accesso avviene tramite Cloudflare Access con l'email indicata. Senza ruoli, l'utente diventa Rover al primo accesso.
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="table-responsive">
+    <table class="table table-sm table-hover align-middle">
+        <thead>
+            <tr>
+                <th>Email</th>
+                <th>Nickname</th>
+                <th>Registrato</th>
+                <th>Ruoli</th>
+                <th>Aggiungi ruolo</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var user in Model.Users)
+            {
+                var isSelf = user.Id == Model.CurrentUserId;
+                var missingRoles = Model.AllRoles.Except(user.Roles).ToList();
+                <tr>
+                    <td>
+                        @user.Email
+                        @if (isSelf)
+                        {
+                            <span class="badge text-bg-info ms-1">tu</span>
+                        }
+                    </td>
+                    <td>
+                        <form asp-action="SetNickname" method="post" class="d-flex gap-1">
+                            <input type="hidden" name="id" value="@user.Id" />
+                            <input type="text" name="nickname" value="@user.Nickname" class="form-control form-control-sm"
+                                   maxlength="@CreateUserInput.NicknameMaxLength" autocomplete="off" aria-label="Nickname di @user.Email" />
+                            <button type="submit" class="btn btn-sm btn-outline-primary">Salva</button>
+                        </form>
+                    </td>
+                    <td class="text-nowrap">
+                        @if (user.RegisteredAt is { } registeredAt)
+                        {
+                            <span title="@user.RegisteredFromIp">@registeredAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</span>
+                        }
+                    </td>
+                    <td>
+                        @if (user.Roles.Count == 0)
+                        {
+                            <span class="text-muted">nessuno</span>
+                        }
+                        @foreach (var role in user.Roles)
+                        {
+                            var protectedRole = isSelf && role == HerdRoleNames.HerdLeader;
+                            <form asp-action="RemoveRole" method="post" class="d-inline">
+                                <input type="hidden" name="id" value="@user.Id" />
+                                <input type="hidden" name="role" value="@role" />
+                                <span class="badge text-bg-secondary">
+                                    @role
+                                    @if (!protectedRole)
+                                    {
+                                        <button type="submit" class="btn-close btn-close-white ms-1 align-middle" style="font-size: .5rem"
+                                                aria-label="Rimuovi @role" title="Rimuovi @role"
+                                                data-confirm="Rimuovere il ruolo @role da @user.Email?"></button>
+                                    }
+                                </span>
+                            </form>
+                        }
+                    </td>
+                    <td>
+                        @if (missingRoles.Count > 0)
+                        {
+                            <form asp-action="AddRole" method="post" class="d-flex gap-1">
+                                <input type="hidden" name="id" value="@user.Id" />
+                                <select name="role" class="form-select form-select-sm" aria-label="Ruolo da aggiungere">
+                                    @foreach (var role in missingRoles)
+                                    {
+                                        <option value="@role">@role</option>
+                                    }
+                                </select>
+                                <button type="submit" class="btn btn-sm btn-outline-primary">Aggiungi</button>
+                            </form>
+                        }
+                    </td>
+                    <td class="text-end">
+                        @if (!isSelf)
+                        {
+                            <form asp-action="Delete" method="post" class="d-inline">
+                                <input type="hidden" name="id" value="@user.Id" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger"
+                                        data-confirm="Eliminare l'utente @user.Email?">Elimina</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        document.addEventListener('click', e => {
+            const button = e.target.closest('[data-confirm]');
+            if (button && !confirm(button.dataset.confirm))
+                e.preventDefault();
+        });
+    </script>
+}
