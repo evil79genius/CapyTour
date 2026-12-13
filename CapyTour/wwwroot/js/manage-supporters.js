@@ -2,8 +2,8 @@
 // - I supporter vengono caricati una sola volta; ogni modifica dei filtri aggiorna subito mappa ed elenco.
 // - Regioni: basta una di quelle scelte. Tag: tra tag dello stesso tipo (disponibilità, altri) vale "or",
 //   tra tipi diversi "and"; regioni e tag devono valere insieme.
-// - L'elenco contiene solo i supporter i cui pin sono nell'area visibile della mappa
-//   (più, a richiesta, quelli senza posizione) ed è paginato.
+// - L'elenco contiene solo i supporter i cui pin sono nell'area visibile della mappa ed è paginato;
+//   a richiesta elenca invece solo quelli senza posizione, nascondendo la mappa.
 // - Filtri, pagina e vista della mappa sono riportati nell'indirizzo della pagina, così tornando dalla
 //   modifica di un supporter si ritrova la stessa ricerca.
 // I contenuti sono costruiti con textContent: i dati inseriti dagli utenti non vengono mai interpretati come HTML.
@@ -25,15 +25,19 @@
     const textInput = $('Q');
     const visitFromInput = $('VisitFrom');
     const visitToInput = $('VisitTo');
-    const noVisitInput = $('NoVisit');
+    const hasVisitInput = $('HasVisit');
+    const unreadEmailsInput = $('UnreadEmails');
     const unlocatedInput = $('Unlocated');
     const sortInput = $('Sort');
     const tagInputs = Array.from(document.querySelectorAll('.js-tag-filter'));
     const regionInputs = Array.from(document.querySelectorAll('.js-region-filter'));
     const regionSummary = $('region-filter-summary');
     const regionClear = $('region-filter-clear');
+    const regionFilter = $('region-filter');
     const resetLink = $('search-reset');
     const fitInput = $('fit-results');
+    const fitSwitch = $('fit-results-switch');
+    const mapSection = $('map-section');
     const pageSizeInput = $('page-size');
     const statusBox = $('map-status');
     const summaryBox = $('results-summary');
@@ -159,11 +163,10 @@
         const offers = tagNames(s, 'offer').map(name => name.toLowerCase());
         if (offers.length) row('Offre', offers.join(', '));
         if (s.otherOffer) row('Altro', s.otherOffer);
-        row('Regione', regionName(s));
+        if (s.regionId) row('Regione', regionName(s));
         const custom = tagNames(s, 'custom');
         if (custom.length) row('Tag', custom.join(', '));
         if (s.address) row('Indirizzo', s.address);
-        if (s.resolvedAddress && s.resolvedAddress !== s.address) row('Posizione', s.resolvedAddress);
         if (s.plannedVisitOn) row('Visita programmata', formatDay(s.plannedVisitOn));
         row('Inserito il', createdLongFormat.format(new Date(s.createdAt)));
 
@@ -183,14 +186,20 @@
             if (!groups.has(kind)) groups.set(kind, new Set());
             groups.get(kind).add(Number(input.value));
         }
-        const regions = new Set(regionInputs.filter(i => i.checked).map(i => Number(i.value)));
+        // Senza posizione non c'è regione: con "solo senza posizione" le regioni scelte sono ignorate
+        // (restano selezionate e tornano attive quando lo si disattiva).
+        const regions = unlocatedInput.checked
+            ? new Set()
+            : new Set(regionInputs.filter(i => i.checked).map(i => Number(i.value)));
         return {
             terms: simplify(textInput.value).split(/\s+/).filter(Boolean),
             regions: regions,
             tagGroups: Array.from(groups.values()),
             visitFrom: visitFromInput.value || null,
             visitTo: visitToInput.value || null,
-            noVisit: noVisitInput.checked,
+            hasVisit: hasVisitInput.checked,
+            unreadEmails: unreadEmailsInput.checked,
+            unlocated: unlocatedInput.checked,
         };
     }
 
@@ -199,7 +208,9 @@
         if (!f.terms.every(term => entry.search.includes(term))) return false;
         if (f.regions.size > 0 && !f.regions.has(s.regionId)) return false;
         if (!f.tagGroups.every(group => s.tagIds.some(id => group.has(id)))) return false;
-        if (f.noVisit) return !s.plannedVisitOn;
+        if (f.unreadEmails && !(s.unreadEmailCount > 0)) return false;
+        if (f.unlocated && entry.marker) return false;
+        if (f.hasVisit && !s.plannedVisitOn) return false;
         // Le date ISO "aaaa-mm-gg" si confrontano correttamente come stringhe.
         if (f.visitFrom && !(s.plannedVisitOn && s.plannedVisitOn >= f.visitFrom)) return false;
         if (f.visitTo && !(s.plannedVisitOn && s.plannedVisitOn <= f.visitTo)) return false;
@@ -207,7 +218,7 @@
     }
 
     function hasFilters(f) {
-        return f.terms.length > 0 || f.regions.size > 0 || f.tagGroups.length > 0 || f.visitFrom || f.visitTo || f.noVisit;
+        return f.terms.length > 0 || f.regions.size > 0 || f.tagGroups.length > 0 || f.visitFrom || f.visitTo || f.hasVisit || f.unreadEmails || f.unlocated;
     }
 
     const comparers = {
@@ -224,9 +235,20 @@
         Newest: (a, b) => new Date(b.supporter.createdAt) - new Date(a.supporter.createdAt),
     };
 
+    // Mostra o nasconde la mappa e il filtro delle regioni: senza posizione non c'è nulla da mostrare.
+    function updateMapVisibility(unlocated) {
+        const wasHidden = mapSection.hidden;
+        mapSection.hidden = unlocated;
+        fitSwitch.hidden = unlocated;
+        if (regionFilter) regionFilter.hidden = unlocated;
+        // Leaflet va informato che il contenitore è tornato visibile, per ricalcolarne le dimensioni.
+        if (wasHidden && !unlocated) map.invalidateSize();
+    }
+
     // Applica i filtri: aggiorna i pin e, se richiesto, adatta la mappa ai risultati.
     function applyFilters({ fit, keepPage } = {}) {
         const f = readFilters();
+        updateMapVisibility(f.unlocated);
         resetLink.hidden = !hasFilters(f);
         filtered = entries.filter(e => matches(e, f));
         if (!keepPage) page = 1;
@@ -236,7 +258,7 @@
         clusters.addLayers(located.map(e => e.marker));
 
         const text = filtered.length === 1 ? '1 supporter' : filtered.length + ' supporter';
-        const onMap = located.length === filtered.length ? '' : ' (' + located.length + ' con posizione sulla mappa)';
+        const onMap = f.unlocated || located.length === filtered.length ? '' : ' (' + located.length + ' con posizione sulla mappa)';
         statusBox.textContent = text + (hasFilters(f) ? ' corrispondono ai filtri' : ' in totale') + onMap + '.';
         statusBox.className = 'small text-muted';
 
@@ -254,9 +276,10 @@
 
     function renderList() {
         const bounds = map.getBounds();
-        const visible = filtered.filter(e => e.marker
-            ? bounds.contains([e.supporter.latitude, e.supporter.longitude])
-            : unlocatedInput.checked);
+        // Con "solo senza posizione" i filtri hanno già escluso chi ha un pin: si elencano tutti.
+        const visible = unlocatedInput.checked
+            ? filtered.slice()
+            : filtered.filter(e => e.marker && bounds.contains([e.supporter.latitude, e.supporter.longitude]));
         visible.sort(comparers[sortInput.value] || comparers.Name);
 
         const size = Number(pageSizeInput.value) || 25;
@@ -279,7 +302,7 @@
         summaryBox.textContent = visible.length === 0
             ? ''
             : 'Supporter ' + (first + 1) + '–' + (first + shown.length) + ' di ' + visible.length
-              + (unlocatedInput.checked ? ' (area visibile della mappa e senza posizione).' : ' nell\'area visibile della mappa.');
+              + (unlocatedInput.checked ? ' senza posizione.' : ' nell\'area visibile della mappa.');
 
         renderPager(pages);
         syncUrl();
@@ -291,6 +314,11 @@
 
         const nameCell = el('td');
         nameCell.append(link(editHref(s), s.name));
+        if (s.unreadEmailCount > 0) {
+            const unread = el('span', 'badge rounded-pill text-bg-primary ms-1', String(s.unreadEmailCount));
+            unread.title = s.unreadEmailCount === 1 ? '1 email non letta' : s.unreadEmailCount + ' email non lette';
+            nameCell.append(unread);
+        }
         tr.append(nameCell);
 
         const contacts = el('td', 'text-break small');
@@ -393,7 +421,8 @@
         for (const input of tagInputs) if (input.checked) params.append('tagIds', input.value);
         if (visitFromInput.value) params.set('visitFrom', visitFromInput.value);
         if (visitToInput.value) params.set('visitTo', visitToInput.value);
-        if (noVisitInput.checked) params.set('noVisit', 'true');
+        if (hasVisitInput.checked) params.set('hasVisit', 'true');
+        if (unreadEmailsInput.checked) params.set('unreadEmails', 'true');
         if (unlocatedInput.checked) params.set('unlocated', 'true');
         if (sortInput.value && sortInput.value !== 'Name') params.set('sort', sortInput.value);
         if (page > 1) params.set('page', String(page));
@@ -450,17 +479,11 @@
         textTimer = setTimeout(() => applyFilters({ fit: fitInput.checked }), TEXT_DEBOUNCE_MS);
     });
 
-    for (const input of [visitFromInput, visitToInput, noVisitInput, ...regionInputs, ...tagInputs])
+    for (const input of [visitFromInput, visitToInput, hasVisitInput, unreadEmailsInput, unlocatedInput, ...regionInputs, ...tagInputs])
         input.addEventListener('change', () => applyFilters({ fit: fitInput.checked }));
 
-    // Le date si possono escludere a vicenda con "solo senza visita".
-    noVisitInput.addEventListener('change', () => {
-        visitFromInput.disabled = visitToInput.disabled = noVisitInput.checked;
-    });
-    visitFromInput.disabled = visitToInput.disabled = noVisitInput.checked;
-
     // Cambiano solo l'elenco, non i pin.
-    for (const input of [sortInput, unlocatedInput, pageSizeInput]) {
+    for (const input of [sortInput, pageSizeInput]) {
         input.addEventListener('change', () => {
             page = 1;
             renderList();
@@ -477,8 +500,9 @@
         textInput.value = '';
         visitFromInput.value = '';
         visitToInput.value = '';
-        noVisitInput.checked = false;
-        visitFromInput.disabled = visitToInput.disabled = false;
+        hasVisitInput.checked = false;
+        unreadEmailsInput.checked = false;
+        unlocatedInput.checked = false;
         for (const input of [...regionInputs, ...tagInputs]) input.checked = false;
         updateRegionSummary();
         applyFilters({ fit: fitInput.checked });

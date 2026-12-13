@@ -9,14 +9,12 @@
     const antiforgeryToken = form.querySelector('input[name="__RequestVerificationToken"]').value;
     const field = id => document.getElementById(id);
     const address = field('Address');
-    const resolved = field('ResolvedAddress');
     const latitude = field('Latitude');
     const longitude = field('Longitude');
     const geocodedLatitude = field('GeocodedLatitude');
     const geocodedLongitude = field('GeocodedLongitude');
     const osmType = field('OsmType');
     const osmId = field('OsmId');
-    const region = field('RegionId');
     const status = field('location-status');
     const geocodeButton = field('geocode-button');
 
@@ -71,12 +69,6 @@
         }
     };
 
-    // Propone la regione in cui si trova la posizione; resta modificabile.
-    const setRegion = regionId => {
-        if (regionId && region.querySelector(`option[value="${regionId}"]`))
-            region.value = String(regionId);
-    };
-
     let describeAbort = null;
     const describe = async (lat, lon) => {
         describeAbort?.abort();
@@ -87,11 +79,9 @@
             const response = await fetch(reverseUrl + '?' + params, { signal: describeAbort.signal });
             const data = await response.json().catch(() => ({}));
             if (response.ok && data.displayName) {
-                resolved.value = data.displayName;
-                setRegion(data.regionId);
-                setStatus('Posizione aggiornata.', 'success');
+                setStatus('Posizione aggiornata: ' + data.displayName, 'success');
             } else {
-                setStatus(data.error || 'Nessuna descrizione trovata per questa posizione.', 'warning');
+                setStatus(data.error || 'Nessun luogo trovato in questa posizione.', 'warning');
             }
         } catch (error) {
             if (error.name !== 'AbortError')
@@ -125,8 +115,6 @@
             geocodedLongitude.value = format(data.lon);
             osmType.value = data.osmType || '';
             osmId.value = data.osmId || '';
-            resolved.value = data.displayName || '';
-            setRegion(data.regionId);
             placeMarker(data.lat, data.lon, { zoom: 17 });
             setStatus('Indirizzo trovato: ' + (data.displayName || ''), 'success');
         } catch {
@@ -159,6 +147,7 @@
             latitude.value = format(lat);
             longitude.value = format(lon);
             placeMarker(lat, lon);
+            describe(lat, lon);
         } else if (!latitude.value.trim() && !longitude.value.trim()) {
             removeMarker();
             clearOsm();
@@ -169,10 +158,11 @@
 
     field('clear-location-button').addEventListener('click', () => {
         removeMarker();
+        address.value = '';
         latitude.value = '';
         longitude.value = '';
-        resolved.value = '';
         clearOsm();
+        describeAbort?.abort();
         setStatus('Posizione rimossa: il supporter non comparirà sulla mappa.', 'muted');
     });
 

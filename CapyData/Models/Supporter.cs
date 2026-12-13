@@ -24,7 +24,6 @@ public class Supporter
     // Indirizzo geolocalizzato su OpenStreetMap: obbligatorio nel modulo pubblico
     // (i supporter inseriti in precedenza possono non averlo).
     public string? Address { get; set; }
-    public string? ResolvedAddress { get; set; }
 
     // Punto restituito da OpenStreetMap per l'indirizzo.
     public double? GeocodedLatitude { get; set; }
@@ -44,9 +43,12 @@ public class Supporter
     /// </summary>
     public DateOnly? PlannedVisitOn { get; set; }
 
-    /// <summary>Regione (obbligatoria). Nel modulo pubblico è ricavata dalla posizione.</summary>
-    public int RegionId { get; set; }
-    public Region Region { get; set; } = null!;
+    /// <summary>
+    /// Regione, sempre ricavata dalla posizione e mai indicata dall'utente:
+    /// assente se il supporter non ha una posizione o se questa non si trova in Italia.
+    /// </summary>
+    public int? RegionId { get; set; }
+    public Region? Region { get; set; }
 
     /// <summary>Tag associati: disponibilità (vitto, alloggio, ...) e tag liberi.</summary>
     public ICollection<Tag> Tags { get; set; } = [];

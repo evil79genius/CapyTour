@@ -55,20 +55,25 @@
         </div>
     </div>
     <div class="d-flex flex-wrap gap-3 mt-2">
-        <div class="form-check">
-            <input asp-for="NoVisit" class="form-check-input" />
-            <label asp-for="NoVisit" class="form-check-label">Solo senza visita programmata</label>
+        <div class="form-check form-switch">
+            <input asp-for="HasVisit" class="form-check-input" role="switch" />
+            <label asp-for="HasVisit" class="form-check-label">Solo con visita programmata</label>
         </div>
-        <div class="form-check">
-            <input asp-for="Unlocated" class="form-check-input" />
-            <label asp-for="Unlocated" class="form-check-label">Elenca anche i supporter senza posizione</label>
+        <div class="form-check form-switch">
+            <input asp-for="UnreadEmails" class="form-check-input" role="switch" />
+            <label asp-for="UnreadEmails" class="form-check-label">Solo con email non lette</label>
+        </div>
+        <div class="form-check form-switch">
+            <input asp-for="Unlocated" class="form-check-input" role="switch" />
+            <label asp-for="Unlocated" class="form-check-label">Elenca solo i supporter senza posizione</label>
         </div>
     </div>
 
     @if (regions.Count > 0)
     {
-        @* Menu a tendina a selezione multipla: resta aperto mentre si scelgono le regioni (data-bs-auto-close="outside"). *@
-        <div class="mt-2">
+        @* Menu a tendina a selezione multipla: resta aperto mentre si scelgono le regioni (data-bs-auto-close="outside").
+           Con "solo senza posizione" è nascosto e ignorato: senza posizione non c'è regione. *@
+        <div class="mt-2" id="region-filter" hidden="@Model.Unlocated">
             <label class="form-label" for="region-filter-toggle">
                 Regione <small class="text-muted">(basta una delle regioni scelte)</small>
             </label>
@@ -134,16 +139,19 @@
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
     <div id="map-status" class="small text-muted" role="status" aria-live="polite">Caricamento…</div>
-    <div class="form-check form-switch small mb-0">
+    <div class="form-check form-switch small mb-0" id="fit-results-switch" hidden="@Model.Unlocated">
         <input class="form-check-input" type="checkbox" role="switch" id="fit-results" checked />
         <label class="form-check-label" for="fit-results">Adatta la mappa ai risultati</label>
     </div>
 </div>
+@* Con "solo senza posizione" la mappa non serve e viene nascosta. *@
+<div id="map-section" hidden="@Model.Unlocated">
 <div id="supporters-map" class="border rounded" style="height: 55vh; min-height: 320px;"></div>
 <p class="small text-muted mt-1">
     Dati cartografici &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">contributori OpenStreetMap</a>.
     L'elenco mostra i supporter i cui pin sono nell'area visibile della mappa.
 </p>
+</div>
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3 mb-2">
     <h2 class="h5 mb-0">Risultati</h2>

@@ -500,12 +500,8 @@ namespace CapySQLServer.Migrations
                     b.Property<DateOnly?>("PlannedVisitOn")
                         .HasColumnType("date");
 
-                    b.Property<int>("RegionId")
+                    b.Property<int?>("RegionId")
                         .HasColumnType("int");
-
-                    b.Property<string>("ResolvedAddress")
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
 
                     b.Property<string>("Url")
                         .HasMaxLength(500)
@@ -709,8 +705,7 @@ namespace CapySQLServer.Migrations
                     b.HasOne("CapyData.Models.Region", "Region")
                         .WithMany("Supporters")
                         .HasForeignKey("RegionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Region");
                 });

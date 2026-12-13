@@ -27,20 +27,12 @@
     <fieldset class="mb-4">
         <legend class="h5">Anagrafica e contatti</legend>
         <div class="row g-3">
-            <div class="col-md-6">
+            <div class="col-md-8">
                 <label asp-for="Name" class="form-label">Nome *</label>
                 <input asp-for="Name" class="form-control" />
                 <span asp-validation-for="Name" class="text-danger"></span>
             </div>
-            <div class="col-md-3">
-                <label asp-for="RegionId" class="form-label">Regione *</label>
-                <select asp-for="RegionId" class="form-select"
-                        asp-items="@(new SelectList(ItalianRegions.All, "Id", "Name"))">
-                    <option value="">Scegli…</option>
-                </select>
-                <span asp-validation-for="RegionId" class="text-danger"></span>
-            </div>
-            <div class="col-md-3">
+            <div class="col-md-4">
                 <label asp-for="PlannedVisitOn" class="form-label"></label>
                 <input asp-for="PlannedVisitOn" class="form-control" type="date" />
                 <span asp-validation-for="PlannedVisitOn" class="text-danger"></span>
@@ -108,11 +100,6 @@
         </p>
 
         <div class="row g-3">
-            <div class="col-12">
-                <label asp-for="ResolvedAddress" class="form-label"></label>
-                <input asp-for="ResolvedAddress" class="form-control" />
-                <span asp-validation-for="ResolvedAddress" class="text-danger"></span>
-            </div>
             <div class="col-6 col-md-4">
                 <label asp-for="Latitude" class="form-label"></label>
                 <input asp-for="Latitude" class="form-control" inputmode="decimal" />

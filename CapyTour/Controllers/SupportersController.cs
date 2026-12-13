@@ -83,7 +83,7 @@ public class SupportersController(
             return CreateView(model);
         }
 
-        // Se il pin è stato spostato, descrizione e regione salvate sono quelle della nuova posizione.
+        // Se il pin è stato spostato, la regione salvata è quella della nuova posizione.
         var pinPlace = location;
         if (offset > PinMovedThresholdMeters)
         {
@@ -93,7 +93,7 @@ public class SupportersController(
             }
             catch (GeocodingUnavailableException)
             {
-                // La posizione è comunque valida: si conservano descrizione e regione dell'indirizzo verificato.
+                // La posizione è comunque valida: si conserva la regione dell'indirizzo verificato.
             }
         }
 
@@ -114,7 +114,6 @@ public class SupportersController(
             Url = Clean(model.Url),
             OtherOffer = Clean(model.OtherOffer),
             Address = Clean(model.Address),
-            ResolvedAddress = pinPlace.DisplayName,
             GeocodedLatitude = location.Latitude,
             GeocodedLongitude = location.Longitude,
             Latitude = pinLatitude,

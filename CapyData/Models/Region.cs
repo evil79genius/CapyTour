@@ -7,7 +7,7 @@ using System.Text;
 namespace CapyData.Models;
 
 /// <summary>
-/// Regione italiana. Ogni supporter ne ha esattamente una.
+/// Regione italiana, ricavata dalla posizione del supporter (che può non averne una).
 /// Le regioni sono dati fissi (<see cref="ItalianRegions.All"/>), inseriti dalle migrazioni.
 /// </summary>
 public class Region
@@ -56,7 +56,6 @@ public static class ItalianRegions
     ];
 
     public static bool Exists(int id) => All.Any(r => r.Id == id);
-
     /// <summary>
     /// Individua la regione a partire dal codice ISO 3166-2 (es. "IT-25") o, in mancanza,
     /// dal nome dello stato/regione restituito dal geocoder (es. "Trentino-Alto Adige/Südtirol").

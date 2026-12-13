@@ -19,7 +19,7 @@ namespace CapyTour.Controllers;
 /// </summary>
 [Authorize(Roles = HerdRoleNames.Matriarch + "," + HerdRoleNames.HerdLeader)]
 [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
-public class ManageSupportersController(CapyDbContext dbContext) : Controller
+public class ManageSupportersController(CapyDbContext dbContext, IGeocodingService geocoder) : Controller
 {
     /// <summary>Chiave TempData del messaggio di esito, mostrato dalla pagina a cui si torna.</summary>
     public const string MessageKey = "ManageSupportersMessage";
@@ -58,13 +58,13 @@ public class ManageSupportersController(CapyDbContext dbContext) : Controller
                 s.Url,
                 s.OtherOffer,
                 s.Address,
-                s.ResolvedAddress,
                 s.Latitude,
                 s.Longitude,
                 s.PlannedVisitOn,
                 s.CreatedAt,
                 s.RegionId,
-                s.Tags.Select(t => t.Id).ToList()))
+                s.Tags.Select(t => t.Id).ToList(),
+                s.Emails.Count(e => e.Direction == EmailDirection.Incoming && e.ReadAt == null)))
             .ToListAsync(cancellationToken);
 
         return Ok(new
@@ -90,7 +90,8 @@ public class ManageSupportersController(CapyDbContext dbContext) : Controller
             return await EditView(model, cancellationToken);
 
         var supporter = new Supporter { Name = "", CreatedAt = DateTimeOffset.UtcNow };
-        Apply(model, supporter);
+        if (!await ApplyAsync(model, supporter, cancellationToken))
+            return await EditView(model, cancellationToken);
         await ApplyTagsAsync(model, supporter, cancellationToken);
 
         dbContext.Supporters.Add(supporter);
@@ -119,9 +120,7 @@ public class ManageSupportersController(CapyDbContext dbContext) : Controller
             Url = supporter.Url,
             OtherOffer = supporter.OtherOffer,
             PlannedVisitOn = supporter.PlannedVisitOn,
-            RegionId = supporter.RegionId,
             Address = supporter.Address,
-            ResolvedAddress = supporter.ResolvedAddress,
             Latitude = SupporterEditViewModel.FormatCoordinate(supporter.Latitude),
             Longitude = SupporterEditViewModel.FormatCoordinate(supporter.Longitude),
             GeocodedLatitude = SupporterEditViewModel.FormatCoordinate(supporter.GeocodedLatitude),
@@ -150,7 +149,8 @@ public class ManageSupportersController(CapyDbContext dbContext) : Controller
         if (!ModelState.IsValid)
             return await EditView(model, cancellationToken);
 
-        Apply(model, supporter);
+        if (!await ApplyAsync(model, supporter, cancellationToken))
+            return await EditView(model, cancellationToken);
         await ApplyTagsAsync(model, supporter, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -342,23 +342,55 @@ public class ManageSupportersController(CapyDbContext dbContext) : Controller
             .Select(t => new ManagedTag(t.Id, t.Name, t.Kind, t.Supporters.Count))
             .ToListAsync(cancellationToken);
 
-    private static void Apply(SupporterEditViewModel model, Supporter supporter)
+    /// <summary>
+    /// Copia i dati del form nel supporter. La regione non arriva dal form: è ricavata dalla posizione
+    /// (nessuna posizione, nessuna regione). Restituisce false, con l'errore nel ModelState, se la regione
+    /// non può essere determinata perché il servizio di geolocalizzazione non risponde.
+    /// </summary>
+    private async Task<bool> ApplyAsync(SupporterEditViewModel model, Supporter supporter, CancellationToken cancellationToken)
     {
+        var latitude = SupporterEditViewModel.ParseCoordinate(model.Latitude);
+        var longitude = SupporterEditViewModel.ParseCoordinate(model.Longitude);
+        var hasLocation = latitude is not null && longitude is not null;
+
+        int? regionId = null;
+        if (hasLocation)
+        {
+            // Posizione invariata: la regione salvata resta valida e non serve interrogare il geocoder.
+            var unchanged = supporter.RegionId is not null
+                            && SameCoordinate(supporter.Latitude, latitude!.Value)
+                            && SameCoordinate(supporter.Longitude, longitude!.Value);
+            if (unchanged)
+            {
+                regionId = supporter.RegionId;
+            }
+            else
+            {
+                try
+                {
+                    var place = await geocoder.ReverseAsync(latitude!.Value, longitude!.Value, cancellationToken);
+                    regionId = place is null ? null : ItalianRegions.Find(place.RegionCode, place.State)?.Id;
+                }
+                catch (GeocodingUnavailableException)
+                {
+                    ModelState.AddModelError(nameof(model.Address),
+                        "Non è stato possibile ricavare la regione dalla posizione: servizio di geolocalizzazione non disponibile, riprova tra poco.");
+                    return false;
+                }
+            }
+        }
+
         supporter.Name = model.Name!.Trim();
         supporter.Email = Clean(model.Email);
         supporter.Phone = Clean(model.Phone);
         supporter.Url = Clean(model.Url);
         supporter.OtherOffer = Clean(model.OtherOffer);
         supporter.PlannedVisitOn = model.PlannedVisitOn;
-        supporter.RegionId = model.RegionId!.Value;
         supporter.Address = Clean(model.Address);
+        supporter.RegionId = regionId;
 
-        var latitude = SupporterEditViewModel.ParseCoordinate(model.Latitude);
-        var longitude = SupporterEditViewModel.ParseCoordinate(model.Longitude);
-        var hasLocation = latitude is not null && longitude is not null;
         supporter.Latitude = hasLocation ? latitude : null;
         supporter.Longitude = hasLocation ? longitude : null;
-        supporter.ResolvedAddress = Clean(model.ResolvedAddress);
 
         // Il riferimento a OpenStreetMap ha senso solo insieme a una posizione.
         var geocodedLatitude = SupporterEditViewModel.ParseCoordinate(model.GeocodedLatitude);
@@ -369,7 +401,12 @@ public class ManageSupportersController(CapyDbContext dbContext) : Controller
         var osmType = hasLocation ? OsmTypes.Normalize(model.OsmType) : null;
         supporter.OsmType = osmType is not null && model.OsmId is > 0 ? osmType : null;
         supporter.OsmId = supporter.OsmType is not null ? model.OsmId : null;
+        return true;
     }
+
+    // Il form mostra le coordinate arrotondate a 7 decimali (FormatCoordinate).
+    private static bool SameCoordinate(double? stored, double value) =>
+        stored is { } s && Math.Abs(s - value) < 1e-7;
 
     /// <summary>
     /// Sostituisce i tag del supporter con quelli selezionati più i nuovi indicati per nome:

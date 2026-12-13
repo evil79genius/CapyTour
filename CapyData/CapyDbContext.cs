@@ -34,7 +34,6 @@ public class CapyDbContext : IdentityDbContext<Capybara, HerdRole, int>
             entity.Property(s => s.Url).HasMaxLength(500);
             entity.Property(s => s.OtherOffer).HasMaxLength(2000);
             entity.Property(s => s.Address).HasMaxLength(500);
-            entity.Property(s => s.ResolvedAddress).HasMaxLength(1000);
             entity.Property(s => s.OsmType).HasMaxLength(20);
             entity.HasIndex(s => s.CreatedAt);
             entity.HasIndex(s => s.PlannedVisitOn);

@@ -23,13 +23,13 @@ public record ManagedSupporterItem(
     string? Url,
     string? OtherOffer,
     string? Address,
-    string? ResolvedAddress,
     double? Latitude,
     double? Longitude,
     DateOnly? PlannedVisitOn,
     DateTimeOffset CreatedAt,
-    int RegionId,
-    IReadOnlyList<int> TagIds);
+    int? RegionId,
+    IReadOnlyList<int> TagIds,
+    int UnreadEmailCount);
 
 /// <summary>
 /// Email scambiata con un supporter, come compare nell'elenco della pagina di modifica:
@@ -73,10 +73,13 @@ public class SupporterSearchViewModel
     /// <summary>Visita programmata fino a questa data (inclusa).</summary>
     public DateOnly? VisitTo { get; set; }
 
-    /// <summary>Solo supporter senza visita programmata.</summary>
-    public bool NoVisit { get; set; }
+    /// <summary>Solo supporter con una visita programmata.</summary>
+    public bool HasVisit { get; set; }
 
-    /// <summary>Elenca anche i supporter senza posizione, che non compaiono sulla mappa.</summary>
+    /// <summary>Solo supporter con almeno un'email ricevuta non ancora letta.</summary>
+    public bool UnreadEmails { get; set; }
+
+    /// <summary>Elenca solo i supporter senza posizione, che non compaiono sulla mappa (che viene nascosta).</summary>
     public bool Unlocated { get; set; }
 
     public SupporterSort Sort { get; set; }
@@ -120,10 +123,6 @@ public class SupporterEditViewModel : IValidatableObject
     [Display(Name = "Altro che offre")]
     public string? OtherOffer { get; set; }
 
-    [Required(ErrorMessage = "Scegli la regione.")]
-    [Display(Name = "Regione")]
-    public int? RegionId { get; set; }
-
     [Display(Name = "Visita programmata il")]
     [DataType(DataType.Date)]
     public DateOnly? PlannedVisitOn { get; set; }
@@ -131,10 +130,6 @@ public class SupporterEditViewModel : IValidatableObject
     [StringLength(500)]
     [Display(Name = "Indirizzo")]
     public string? Address { get; set; }
-
-    [StringLength(1000)]
-    [Display(Name = "Descrizione della posizione")]
-    public string? ResolvedAddress { get; set; }
 
     // Coordinate come stringhe in formato invariante ("41.89"), per non dipendere dalla cultura del server.
     [StringLength(32)]
@@ -167,7 +162,6 @@ public class SupporterEditViewModel : IValidatableObject
 
     [ValidateNever]
     public DateTimeOffset? CreatedAt { get; set; }
-
     /// <summary>Pagina di ricerca da cui si è arrivati (con filtri e vista della mappa), a cui tornare dopo il salvataggio.</summary>
     [ValidateNever]
     public string? ReturnUrl { get; set; }
@@ -213,9 +207,6 @@ public class SupporterEditViewModel : IValidatableObject
             if (ParseCoordinate(Longitude) is not (>= -180 and <= 180))
                 yield return new ValidationResult("Longitudine non valida (da -180 a 180).", [nameof(Longitude)]);
         }
-
-        if (RegionId is { } regionId && !ItalianRegions.Exists(regionId))
-            yield return new ValidationResult("Regione non valida.", [nameof(RegionId)]);
 
         var tooLong = ParseNewTags().FirstOrDefault(n => n.Length > MaxTagNameLength);
         if (tooLong is not null)
