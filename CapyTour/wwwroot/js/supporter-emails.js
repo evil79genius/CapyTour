@@ -1,10 +1,13 @@
 // Gestione supporter: elenco delle email scambiate con il supporter. Il contenuto di ogni messaggio viene letto
 // dal server solo quando lo si apre (a fisarmonica); aprire un messaggio ricevuto lo segna come letto, mentre
-// la busta a destra permette di cambiare lo stato di lettura.
+// la busta a destra permette di cambiare lo stato di lettura. In cima all'elenco «Nuova email» apre l'editor
+// per scrivere al supporter; il pulsante Rispondi di ogni riga apre lo stesso editor con il messaggio citato.
 (() => {
     const script = document.currentScript;
+    const supporterId = script.dataset.supporterId;
     const emailUrl = script.dataset.emailUrl;
     const readUrl = script.dataset.readUrl;
+    const sendUrl = script.dataset.sendUrl;
 
     const section = document.getElementById('supporter-emails');
     if (!section)
@@ -164,16 +167,24 @@
         return resize;
     };
 
-    const loadEmail = async item => {
-        const container = item.querySelector('.email-body');
-        container.replaceChildren(element('div', 'text-muted small', 'Caricamento…'));
-        try {
+    // Il contenuto viene letto una volta sola, sia per mostrarlo sia per citarlo in una risposta.
+    const fetchEmail = async item => {
+        if (!item.emailData) {
             const response = await fetch(`${emailUrl}/${encodeURIComponent(item.dataset.emailId)}`, {
                 headers: { 'Accept': 'application/json' },
             });
             if (!response.ok)
                 throw new Error(response.status);
-            const email = await response.json();
+            item.emailData = await response.json();
+        }
+        return item.emailData;
+    };
+
+    const loadEmail = async item => {
+        const container = item.querySelector('.email-body');
+        container.replaceChildren(element('div', 'text-muted small', 'Caricamento…'));
+        try {
+            const email = await fetchEmail(item);
             item.emailResize = renderEmail(container, email);
             item.dataset.loaded = 'true';
         } catch {
@@ -204,7 +215,160 @@
             saveReadState(item, true);
     };
 
+    // ---- Nuova email e risposte ----
+
+    const composerElement = document.getElementById('emailComposer');
+    const composer = new bootstrap.Modal(composerElement);
+    const composerTitle = document.getElementById('email-composer-title');
+    const subjectInput = document.getElementById('compose-subject');
+    const bodyElement = document.getElementById('compose-body');
+    const composeError = document.getElementById('compose-error');
+    const sendButton = document.getElementById('btn-compose-send');
+    const emailList = section.querySelector('.email-list');
+    const composeButton = section.querySelector('.email-compose');
+    const editorOptions = CapyEmailEditor.options('#compose-body', '#compose-body-toolbar');
+    let replyToId = null;
+
+    const showComposeError = message => {
+        composeError.textContent = message;
+        composeError.classList.toggle('d-none', !message);
+    };
+
+    const escapeHtml = text => {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    };
+
+    // Contenuto del messaggio originale da citare: l'HTML viene ripulito qui di ciò che non è testo
+    // (stili, script, immagini...) e poi ulteriormente filtrato da TinyMCE con gli elementi ammessi.
+    const quotedContent = email => {
+        if (email.htmlBody) {
+            const doc = new DOMParser().parseFromString(email.htmlBody, 'text/html');
+            doc.querySelectorAll('head, style, script, noscript, template, iframe, object, embed, img, svg, form, input, button, select, textarea')
+                .forEach(el => el.remove());
+            if (doc.body.textContent.trim())
+                return doc.body.innerHTML;
+        }
+        if (email.textBody) {
+            return email.textBody.trim().split(/\r?\n\s*\r?\n/)
+                .map(paragraph => `<p>${escapeHtml(paragraph).replace(/\r?\n/g, '<br>')}</p>`)
+                .join('');
+        }
+        return '';
+    };
+
+    const replyBody = email => {
+        const intro = `Il ${dateFormat.format(new Date(email.date))}, ${formatAddress(email.from)} ha scritto:`;
+        return '<p><br></p>'
+            + `<p>${escapeHtml(intro)}</p>`
+            + '<blockquote style="margin: 0 0 0 0.8ex; padding-left: 1ex; border-left: 2px solid #ccc; color: #555;">'
+            + quotedContent(email)
+            + '</blockquote>';
+    };
+
+    const replySubject = subject => {
+        subject = (subject || '').trim();
+        return /^re\s*:/i.test(subject) ? subject : `Re: ${subject}`;
+    };
+
+    const openComposer = (title, subject, html, replyTo) => {
+        tinymce.remove('#compose-body');
+        replyToId = replyTo;
+        composerTitle.textContent = title;
+        subjectInput.value = subject;
+        bodyElement.innerHTML = html;
+        showComposeError('');
+        sendButton.disabled = false;
+        composer.show();
+        tinymce.init(editorOptions).then(([editor]) => {
+            if (!editor)
+                return;
+            // Nelle risposte si scrive sopra la citazione; nelle nuove email si parte dall'oggetto.
+            if (replyTo) {
+                editor.focus();
+                editor.selection.setCursorLocation(editor.getBody().firstChild, 0);
+            } else {
+                subjectInput.focus();
+            }
+        });
+    };
+
+    const reply = async item => {
+        const button = item.querySelector('.email-reply');
+        button.disabled = true;
+        try {
+            const email = await fetchEmail(item);
+            openComposer('Rispondi', replySubject(email.subject), replyBody(email), item.dataset.emailId);
+        } catch {
+            alert('Impossibile caricare l\'email a cui rispondere.');
+        } finally {
+            button.disabled = false;
+        }
+    };
+
+    composerElement.addEventListener('hide.bs.modal', () => tinymce.remove('#compose-body'));
+
+    sendButton.addEventListener('click', async () => {
+        const editor = tinymce.get('compose-body');
+        const subject = subjectInput.value.trim();
+        const html = editor ? editor.getContent() : bodyElement.innerHTML;
+        if (!subject) {
+            showComposeError('L\'oggetto è obbligatorio.');
+            subjectInput.focus();
+            return;
+        }
+        if (!(editor ? editor.getContent({ format: 'text' }) : bodyElement.textContent).trim()) {
+            showComposeError('Il testo è obbligatorio.');
+            editor?.focus();
+            return;
+        }
+
+        sendButton.disabled = true;
+        showComposeError('');
+        try {
+            const body = new URLSearchParams({
+                supporterId,
+                subject,
+                body: html,
+                __RequestVerificationToken: antiforgeryToken,
+            });
+            if (replyToId)
+                body.append('replyToId', replyToId);
+            const response = await fetch(sendUrl, { method: 'POST', body });
+            if (!response.ok) {
+                let message = 'Invio non riuscito.';
+                try {
+                    const result = await response.json();
+                    if (result.error)
+                        message = `Invio non riuscito: ${result.error}`;
+                } catch {
+                    // Risposta senza dettagli.
+                }
+                throw new Error(message);
+            }
+            // Il server restituisce la riga della nuova email, da mettere in cima all'elenco.
+            const template = document.createElement('template');
+            template.innerHTML = (await response.text()).trim();
+            emailList.querySelector('.email-empty')?.remove();
+            composeButton.after(template.content);
+            composer.hide();
+        } catch (error) {
+            sendButton.disabled = false;
+            showComposeError(error.message || 'Invio non riuscito.');
+        }
+    });
+
     section.addEventListener('click', event => {
+        if (event.target.closest('.email-compose')) {
+            openComposer('Nuova email', '', '', null);
+            return;
+        }
+        const replyButton = event.target.closest('.email-reply');
+        if (replyButton) {
+            reply(replyButton.closest('.email-item'));
+            return;
+        }
         const toggle = event.target.closest('.email-read-toggle');
         if (toggle) {
             const item = toggle.closest('.email-item');

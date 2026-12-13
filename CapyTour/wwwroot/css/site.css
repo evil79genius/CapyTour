@@ -218,7 +218,7 @@ body {
 }
 
 .email-header:hover,
-.email-read-toggle:hover {
+.email-action:hover {
   background-color: var(--bs-tertiary-bg);
 }
 
@@ -261,10 +261,30 @@ body {
   background-color: var(--bs-tertiary-bg);
 }
 
-.email-read-toggle {
+.email-action {
   align-self: stretch;
   color: var(--bs-secondary-color);
   border-radius: 0;
+}
+
+.email-reply:hover {
+  color: var(--bs-primary);
+}
+
+/* Stessa larghezza della busta (icona da 18px, padding px-3 e bordo del pulsante). */
+.email-action-spacer {
+  width: calc(18px + 2rem + 2px);
+  flex-shrink: 0;
+}
+
+/* Senza indirizzo o senza invio configurato non si può rispondere. */
+#supporter-emails[data-can-send="false"] .email-reply {
+  display: none;
+}
+
+.email-direction-new {
+  color: var(--bs-primary);
+  background-color: var(--bs-primary-bg-subtle);
 }
 
 .email-unread .email-read-toggle {

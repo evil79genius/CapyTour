@@ -182,6 +182,17 @@ public class SupporterEditViewModel : IValidatableObject
     [ValidateNever]
     public IReadOnlyList<SupporterEmailItem> Emails { get; set; } = [];
 
+    /// <summary>
+    /// Indirizzo email salvato del supporter, a cui vanno le nuove email e le risposte
+    /// (può differire dal campo del form finché non si salva).
+    /// </summary>
+    [ValidateNever]
+    public string? SavedEmail { get; set; }
+
+    /// <summary>Indica se l'invio tramite Cloudflare Email Sending è configurato.</summary>
+    [ValidateNever]
+    public bool EmailSendingConfigured { get; set; }
+
     public bool IsNew => Id is null;
 
     public static double? ParseCoordinate(string? value) =>

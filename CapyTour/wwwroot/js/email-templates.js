@@ -1,5 +1,5 @@
-// Modelli email: elenco con modifica in un modal, testo HTML scritto con TinyMCE (stessa configurazione
-// dell'editor del modello PEC di LiberiSubito2026). Il salvataggio sovrascrive il modello.
+// Modelli email: elenco con modifica in un modal, testo HTML scritto con TinyMCE (configurazione in
+// email-editor.js). Il salvataggio sovrascrive il modello.
 (() => {
     const script = document.currentScript;
     const editorUrl = script.dataset.editorUrl;
@@ -12,73 +12,7 @@
     const saveButton = document.getElementById('btn-template-save');
     const templateEditor = new bootstrap.Modal(modalElement);
 
-    const editorOptions = {
-        selector: '#email-body',
-        inline: true,
-        license_key: 'gpl',
-        menubar: false,
-        plugins: 'table lists',
-        toolbar: 'undo redo | bold italic underline | forecolor backcolor | alignleft aligncenter | bullist numlist | table | removeformat',
-        valid_elements: 'p[style],br,b,i,u,strong,em,span[style],ul[style],ol[style],li[style],table[style|border|class],tbody,thead,tfoot,tr,#td[colspan|rowspan|style|class],#th[colspan|rowspan|style|class]',
-        valid_styles: {
-            '*': 'text-align',
-            'span': 'text-decoration,color,background-color',
-            'table': 'width,border-collapse,table-layout',
-            'td': 'width,height,vertical-align,text-align',
-            'th': 'width,height,vertical-align,text-align',
-            'p': 'text-align'
-        },
-        forced_root_block: 'p',
-        convert_newlines_to_brs: false,
-        table_default_attributes: {
-            border: '1'
-        },
-        table_default_header_rows: 1,
-        table_default_styles: {
-            width: '100%',
-            'border-collapse': 'collapse'
-        },
-        content_style: `
-            body { font-family: sans-serif; }
-            table { width: 100%; border-collapse: collapse; table-layout: auto; }
-            td, th { border: 1px solid #999; padding: 8px 10px; min-width: 60px; vertical-align: top; }
-        `,
-        setup: function (editor) {
-            // Le celle dell'intestazione diventano <th> grigie in grassetto.
-            const normalizeTables = () => {
-                editor.getBody().querySelectorAll('thead tr').forEach(tr => {
-                    [...tr.children].forEach(cell => {
-                        if (cell.tagName === 'TD') {
-                            const th = document.createElement('th');
-                            for (const attr of cell.attributes) {
-                                th.setAttribute(attr.name, attr.value);
-                            }
-                            th.setAttribute('scope', 'col');
-                            th.style.backgroundColor = '#d9d9d9';
-                            th.style.fontWeight = 'bold';
-                            th.innerHTML = cell.innerHTML;
-                            cell.replaceWith(th);
-                        } else if (cell.tagName === 'TH') {
-                            cell.setAttribute('scope', 'col');
-                            cell.style.backgroundColor = '#d9d9d9';
-                            cell.style.fontWeight = 'bold';
-                        }
-                    });
-                });
-            };
-            editor.on('init', normalizeTables);
-            editor.on('SetContent', normalizeTables);
-            editor.on('Change', normalizeTables);
-            editor.on('ExecCommand', normalizeTables);
-        }
-    };
-
-    // Il modal di Bootstrap trattiene il focus: senza questo i popup di TinyMCE non ricevono l'input.
-    document.addEventListener('focusin', e => {
-        if (e.target.closest('.tox-tinymce, .tox-tinymce-aux, .moxman-window, .tam-assetmanager-root') !== null) {
-            e.stopImmediatePropagation();
-        }
-    });
+    const editorOptions = CapyEmailEditor.options('#email-body', '#email-body-toolbar');
 
     const showError = message => {
         const error = document.getElementById('email-template-error');

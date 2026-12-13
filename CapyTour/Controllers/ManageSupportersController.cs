@@ -373,6 +373,86 @@ public partial class ManageSupportersController(
         return Ok(new { email.Id });
     }
 
+    /// <summary>
+    /// Invia al supporter un'email scritta nella pagina di modifica (nuova oppure in risposta a
+    /// <paramref name="replyToId"/>, un'email dello stesso supporter) e la archivia tra le sue email.
+    /// Il corpo è inviato così com'è: i segnaposto del nome valgono solo per i modelli.
+    /// Restituisce la riga dell'elenco delle email da aggiungere in cima.
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SendMessage(int supporterId, string? subject, string? body, int? replyToId, CancellationToken cancellationToken)
+    {
+        if (!emailSender.IsConfigured)
+            return BadRequest(new { Error = "L'invio delle email non è configurato." });
+
+        subject = subject?.Trim() ?? "";
+        if (subject.Length == 0)
+            return BadRequest(new { Error = "L'oggetto è obbligatorio." });
+        if (subject.Length > MessageSubjectMaxLength)
+            return BadRequest(new { Error = $"L'oggetto non può superare {MessageSubjectMaxLength} caratteri." });
+        if (string.IsNullOrWhiteSpace(body) || string.IsNullOrWhiteSpace(CloudflareEmailSender.HtmlToText(body)))
+            return BadRequest(new { Error = "Il testo è obbligatorio." });
+
+        var supporter = await dbContext.Supporters
+            .AsNoTracking()
+            .Where(s => s.Id == supporterId)
+            .Select(s => new { s.Id, s.Name, s.Email })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (supporter is null)
+            return NotFound(new { Error = "Supporter non trovato." });
+        if (string.IsNullOrWhiteSpace(supporter.Email))
+            return BadRequest(new { Error = "Il supporter non ha un indirizzo email." });
+
+        string? inReplyTo = null;
+        if (replyToId is not null)
+        {
+            var original = await dbContext.Emails
+                .AsNoTracking()
+                .Where(e => e.Id == replyToId && e.SupporterId == supporter.Id)
+                .Select(e => new { e.MessageId })
+                .FirstOrDefaultAsync(cancellationToken);
+            if (original is null)
+                return NotFound(new { Error = "Email a cui rispondere non trovata." });
+            inReplyTo = original.MessageId;
+        }
+
+        var address = supporter.Email.Trim();
+        string? messageId;
+        try
+        {
+            messageId = await emailSender.SendAsync(address, supporter.Name, subject, body, cancellationToken);
+        }
+        catch (EmailSendingException ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { Error = ex.Message });
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var email = new Email
+        {
+            Direction = EmailDirection.Outgoing,
+            SupporterId = supporter.Id,
+            MessageId = messageId is { Length: <= 500 } ? messageId : null,
+            InReplyTo = inReplyTo,
+            FromAddress = emailSender.FromAddress,
+            FromName = emailSender.FromName,
+            Subject = subject,
+            HtmlBody = body,
+            TextBody = CloudflareEmailSender.HtmlToText(body),
+            Date = now,
+            CreatedAt = now,
+        };
+        email.Recipients.Add(new EmailRecipient { Kind = EmailRecipientKind.To, Address = address, Name = supporter.Name });
+        dbContext.Emails.Add(email);
+        // Il messaggio è già partito: se l'archiviazione fallisce l'invio va comunque considerato riuscito.
+        await dbContext.SaveChangesAsync(CancellationToken.None);
+
+        return PartialView("_EmailItem", new SupporterEmailItem(email.Id, email.Direction, now, subject, false));
+    }
+
+    private const int MessageSubjectMaxLength = 500;
+
     /// <summary>Segnaposto del nome nel corpo del modello: {{nome}} o {{name}}, senza distinzione di maiuscole.</summary>
     [GeneratedRegex(@"\{\{(?:nome|name)\}\}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex NameToken();
@@ -412,6 +492,11 @@ public partial class ManageSupportersController(
                     e.Subject,
                     e.ReadAt != null))
                 .ToListAsync(cancellationToken);
+            model.SavedEmail = await dbContext.Supporters
+                .Where(s => s.Id == supporterId)
+                .Select(s => s.Email)
+                .FirstOrDefaultAsync(cancellationToken);
+            model.EmailSendingConfigured = emailSender.IsConfigured;
         }
         if (!IsReturnUrl(model.ReturnUrl))
             model.ReturnUrl = null;

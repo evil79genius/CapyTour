@@ -122,58 +122,34 @@
 
     @if (!Model.IsNew)
     {
-        <fieldset class="mb-4" id="supporter-emails">
+        var canSend = Model.EmailSendingConfigured && !string.IsNullOrWhiteSpace(Model.SavedEmail);
+        <fieldset class="mb-4" id="supporter-emails" data-can-send="@(canSend ? "true" : "false")">
             <legend class="h5">Email</legend>
-            @if (Model.Emails.Count == 0)
-            {
-                <p class="text-muted">Nessuna email scambiata con questo supporter.</p>
-            }
-            else
-            {
-                <div class="list-group email-list">
-                    @foreach (var email in Model.Emails)
+            <div class="list-group email-list">
+                <button type="button" class="list-group-item list-group-item-action email-compose d-flex align-items-center gap-3 px-3 py-2"
+                        disabled="@(!canSend)">
+                    <span class="email-direction email-direction-new" aria-hidden="true">
+                        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4" /></svg>
+                    </span>
+                    <span class="fw-semibold text-primary">Nuova email</span>
+                    @if (!Model.EmailSendingConfigured)
                     {
-                        var bodyId = "email-body-" + email.Id;
-                        <div class="list-group-item p-0 email-item @(email.IsIncoming && !email.IsRead ? "email-unread" : "")"
-                             data-email-id="@email.Id" data-incoming="@(email.IsIncoming ? "true" : "false")">
-                            <div class="d-flex align-items-center">
-                                <div class="email-header flex-grow-1 d-flex align-items-center gap-3 px-3 py-2"
-                                     role="button" tabindex="0" aria-expanded="false" aria-controls="@bodyId">
-                                    @if (email.IsIncoming)
-                                    {
-                                        <span class="email-direction email-direction-in" title="Ricevuta dal supporter">
-                                            <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M2 13.5a.5.5 0 0 0 .5.5h6a.5.5 0 0 0 0-1H3.707L13.854 2.854a.5.5 0 0 0-.708-.708L3 12.293V7.5a.5.5 0 0 0-1 0z" /></svg>
-                                            <span class="visually-hidden">Ricevuta dal supporter</span>
-                                        </span>
-                                    }
-                                    else
-                                    {
-                                        <span class="email-direction email-direction-out" title="Inviata al supporter">
-                                            <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M14 2.5a.5.5 0 0 0-.5-.5h-6a.5.5 0 0 0 0 1h4.793L2.146 13.146a.5.5 0 0 0 .708.708L13 3.707V8.5a.5.5 0 0 0 1 0z" /></svg>
-                                            <span class="visually-hidden">Inviata al supporter</span>
-                                        </span>
-                                    }
-                                    <time class="email-date text-muted small text-nowrap" datetime="@email.Date.ToString("o")">@email.Date.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</time>
-                                    <span class="email-subject text-truncate">@(string.IsNullOrWhiteSpace(email.Subject) ? "(senza oggetto)" : email.Subject)</span>
-                                </div>
-                                @if (email.IsIncoming)
-                                {
-                                    <button type="button" class="btn btn-link email-read-toggle px-3"
-                                            aria-pressed="@(email.IsRead ? "true" : "false")"
-                                            title="@(email.IsRead ? "Letta: segna come da leggere" : "Da leggere: segna come letta")">
-                                        <svg class="email-icon-closed" viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M0 4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2zm2-1a1 1 0 0 0-1 1v.217l7 4.2 7-4.2V4a1 1 0 0 0-1-1zm13 2.383-4.708 2.825L15 11.105zm-.034 6.876-5.64-3.471L8 9.583l-1.326-.795-5.64 3.47A1 1 0 0 0 2 13h12a1 1 0 0 0 .966-.741M1 11.105l4.708-2.897L1 5.383z" /></svg>
-                                        <svg class="email-icon-open" viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8.47 1.318a1 1 0 0 0-.94 0l-6 3.2A1 1 0 0 0 1 5.4v.817l5.75 3.45L8 8.917l1.25.75L15 6.217V5.4a1 1 0 0 0-.53-.882zM15 7.383l-4.778 2.867L15 13.117zm-.035 6.88L8 10.082l-6.965 4.18A1 1 0 0 0 2 15h12a1 1 0 0 0 .965-.738ZM1 13.116l4.778-2.867L1 7.383v5.734ZM7.059.435a2 2 0 0 1 1.882 0l6 3.2A2 2 0 0 1 16 5.4V14a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V5.4a2 2 0 0 1 1.059-1.765z" /></svg>
-                                        <span class="visually-hidden">@(email.IsRead ? "Letta" : "Da leggere")</span>
-                                    </button>
-                                }
-                            </div>
-                            <div class="collapse" id="@bodyId">
-                                <div class="email-body border-top px-3 py-3"></div>
-                            </div>
-                        </div>
+                        <span class="small text-muted">— l'invio delle email non è configurato</span>
                     }
-                </div>
-            }
+                    else if (string.IsNullOrWhiteSpace(Model.SavedEmail))
+                    {
+                        <span class="small text-muted">— il supporter non ha un indirizzo email salvato</span>
+                    }
+                </button>
+                @if (Model.Emails.Count == 0)
+                {
+                    <div class="list-group-item text-muted email-empty">Nessuna email scambiata con questo supporter.</div>
+                }
+                @foreach (var email in Model.Emails)
+                {
+                    <partial name="_EmailItem" model="email" />
+                }
+            </div>
         </fieldset>
     }
 
@@ -190,6 +166,37 @@
         <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
         <button type="submit" class="btn btn-outline-danger btn-sm">Elimina supporter</button>
     </form>
+
+    <div class="modal fade" id="emailComposer" tabindex="-1" data-bs-backdrop="static" aria-labelledby="email-composer-title">
+        <div class="modal-dialog modal-xl">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="email-composer-title">Nuova email</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">A</label>
+                        <div class="form-control-plaintext py-0">@Model.Name &lt;@Model.SavedEmail&gt;</div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="compose-subject" class="form-label">Oggetto</label>
+                        <input id="compose-subject" class="form-control" maxlength="500" />
+                    </div>
+                    <div class="mb-3">
+                        <label for="compose-body" class="form-label">Testo</label>
+                        <div id="compose-body-toolbar" class="sticky-top"></div>
+                        <div id="compose-body" class="form-control bg-white" style="min-height: 600px; cursor: text;"></div>
+                    </div>
+                    <div id="compose-error" class="alert alert-danger d-none" role="alert"></div>
+                </div>
+                <div class="modal-footer">
+                    <button id="btn-compose-send" type="button" class="btn btn-primary">Invia</button>
+                    <button type="button" class="btn btn-outline-primary" data-bs-dismiss="modal">Chiudi</button>
+                </div>
+            </div>
+        </div>
+    </div>
 }
 
 @section Scripts {
@@ -198,10 +205,14 @@
     <script src="~/js/manage-supporter.js" asp-append-version="true"
             data-geocode-url="@Url.Action("Geocode", "Supporters")"
             data-reverse-url="@Url.Action("Reverse", "Supporters")"></script>
-    @if (Model.Emails.Count > 0)
+    @if (!Model.IsNew)
     {
+        <script src="~/lib/tinymce/tinymce.min.js"></script>
+        <script src="~/js/email-editor.js" asp-append-version="true"></script>
         <script src="~/js/supporter-emails.js" asp-append-version="true"
+                data-supporter-id="@Model.Id"
                 data-email-url="@Url.Action("Email")"
-                data-read-url="@Url.Action("EmailRead")"></script>
+                data-read-url="@Url.Action("EmailRead")"
+                data-send-url="@Url.Action("SendMessage")"></script>
     }
 }
