@@ -189,3 +189,24 @@ body {
     padding: 0.1rem 0.2rem;
   }
 }
+
+/* Utente autenticato: icona rotonda con la silhouette di un capibara e nickname. */
+.user-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background-color: #1b6ec2;
+  flex-shrink: 0;
+}
+
+.user-avatar svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.user-avatar-eye {
+  fill: #1b6ec2;
+}

@@ -37,6 +37,9 @@ public class CloudflareAccessAuthenticationHandler(
 {
     public const string SchemeName = "CloudflareAccess";
 
+    /// <summary>Claim con il <see cref="Capybara.Nickname"/> dell'utente, presente solo se valorizzato.</summary>
+    public const string NicknameClaimType = "nickname";
+
     /// <summary>Tentativi in caso di conflitto con richieste concorrenti dello stesso nuovo utente.</summary>
     private const int MaxAttempts = 3;
 
@@ -219,6 +222,9 @@ public class CloudflareAccessAuthenticationHandler(
             new(ClaimTypes.Email, user.Email ?? email),
             new(ClaimTypes.Name, user.UserName ?? user.Email ?? email),
         };
+
+        if (!string.IsNullOrWhiteSpace(user.Nickname))
+            claims.Add(new Claim(NicknameClaimType, user.Nickname));
 
         foreach (var role in roles)
             claims.Add(new Claim(ClaimTypes.Role, role));
