@@ -174,6 +174,126 @@ public class ManageSupportersController(CapyDbContext dbContext) : Controller
     }
 
     /// <summary>
+    /// Contenuto di un'email associata a un supporter, letto solo quando la si apre nella pagina di modifica.
+    /// Le immagini incorporate (cid:) puntano all'indirizzo del rispettivo allegato e non compaiono tra gli allegati.
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> Email(int id, CancellationToken cancellationToken)
+    {
+        var email = await dbContext.Emails
+            .AsNoTracking()
+            .Where(e => e.Id == id && e.SupporterId != null)
+            .Select(e => new
+            {
+                e.Id,
+                e.Direction,
+                e.FromAddress,
+                e.FromName,
+                e.Subject,
+                e.HtmlBody,
+                e.TextBody,
+                Date = e.Date ?? e.CreatedAt,
+                e.ReadAt,
+                Recipients = e.Recipients
+                    .OrderBy(r => r.Kind).ThenBy(r => r.Id)
+                    .Select(r => new { r.Kind, r.Address, r.Name })
+                    .ToList(),
+                Attachments = e.Attachments
+                    .OrderBy(a => a.Id)
+                    .Select(a => new { a.Id, a.FileName, a.ContentType, a.ContentId, a.Size })
+                    .ToList(),
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (email is null)
+            return NotFound();
+
+        var html = email.HtmlBody;
+        var embeddedIds = new HashSet<int>();
+        if (!string.IsNullOrEmpty(html))
+        {
+            foreach (var attachment in email.Attachments.Where(a => a.ContentId is not null))
+            {
+                var reference = "cid:" + attachment.ContentId;
+                if (html.Contains(reference, StringComparison.OrdinalIgnoreCase))
+                {
+                    var url = Url.Action(nameof(EmailAttachment), new { id = attachment.Id, inline = true })!;
+                    html = html.Replace(reference, url, StringComparison.OrdinalIgnoreCase);
+                    embeddedIds.Add(attachment.Id);
+                }
+            }
+        }
+
+        return Ok(new
+        {
+            email.Id,
+            Incoming = email.Direction == EmailDirection.Incoming,
+            From = new { Address = email.FromAddress, Name = email.FromName },
+            To = email.Recipients.Where(r => r.Kind == EmailRecipientKind.To).Select(r => new { r.Address, r.Name }),
+            Cc = email.Recipients.Where(r => r.Kind == EmailRecipientKind.Cc).Select(r => new { r.Address, r.Name }),
+            Bcc = email.Recipients.Where(r => r.Kind == EmailRecipientKind.Bcc).Select(r => new { r.Address, r.Name }),
+            email.Subject,
+            email.Date,
+            IsRead = email.ReadAt is not null,
+            HtmlBody = html,
+            email.TextBody,
+            Attachments = email.Attachments
+                .Where(a => !embeddedIds.Contains(a.Id))
+                .Select(a => new
+                {
+                    a.Id,
+                    a.FileName,
+                    a.ContentType,
+                    a.Size,
+                    Url = Url.Action(nameof(EmailAttachment), new { id = a.Id }),
+                }),
+        });
+    }
+
+    /// <summary>Segna un'email ricevuta come letta o da leggere.</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> EmailRead(int id, bool read, CancellationToken cancellationToken)
+    {
+        var email = await dbContext.Emails
+            .FirstOrDefaultAsync(e => e.Id == id && e.SupporterId != null, cancellationToken);
+        if (email is null)
+            return NotFound();
+        if (email.Direction != EmailDirection.Incoming)
+            return BadRequest();
+
+        if (read != (email.ReadAt is not null))
+        {
+            email.ReadAt = read ? DateTimeOffset.UtcNow : null;
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        return Ok(new { IsRead = email.ReadAt is not null });
+    }
+
+    /// <summary>
+    /// Scarica un allegato. Con <paramref name="inline"/> le sole immagini (non SVG, che può contenere script)
+    /// vengono servite per essere mostrate nel corpo dell'email; tutto il resto è sempre un download.
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> EmailAttachment(int id, bool inline, CancellationToken cancellationToken)
+    {
+        var attachment = await dbContext.EmailAttachments
+            .AsNoTracking()
+            .Where(a => a.Id == id && a.Email.SupporterId != null)
+            .Select(a => new { a.FileName, a.ContentType, a.Content })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (attachment is null)
+            return NotFound();
+
+        Response.Headers.XContentTypeOptions = "nosniff";
+        var contentType = string.IsNullOrWhiteSpace(attachment.ContentType) ? "application/octet-stream" : attachment.ContentType;
+        var isSafeImage = contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
+                          && !contentType.Contains("svg", StringComparison.OrdinalIgnoreCase);
+        if (inline && isSafeImage)
+            return File(attachment.Content, contentType);
+        return File(attachment.Content, contentType, attachment.FileName);
+    }
+
+    /// <summary>
     /// Torna alla pagina di partenza (ricerca con i filtri e la vista della mappa di prima, oppure calendario
     /// delle visite), se l'indirizzo di ritorno è valido; altrimenti alla ricerca iniziale.
     /// </summary>
@@ -194,6 +314,21 @@ public class ManageSupportersController(CapyDbContext dbContext) : Controller
     private async Task<IActionResult> EditView(SupporterEditViewModel model, CancellationToken cancellationToken)
     {
         model.AllTags = await LoadTagsAsync(cancellationToken);
+        if (model.Id is { } supporterId)
+        {
+            model.Emails = await dbContext.Emails
+                .AsNoTracking()
+                .Where(e => e.SupporterId == supporterId)
+                .OrderByDescending(e => e.Date ?? e.CreatedAt)
+                .ThenByDescending(e => e.Id)
+                .Select(e => new SupporterEmailItem(
+                    e.Id,
+                    e.Direction,
+                    e.Date ?? e.CreatedAt,
+                    e.Subject,
+                    e.ReadAt != null))
+                .ToListAsync(cancellationToken);
+        }
         if (!IsReturnUrl(model.ReturnUrl))
             model.ReturnUrl = null;
         return View("Edit", model);

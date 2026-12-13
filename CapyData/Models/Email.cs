@@ -39,6 +39,12 @@ public class Email
     /// <summary>Momento in cui l'email è stata archiviata.</summary>
     public DateTimeOffset CreatedAt { get; set; }
 
+    /// <summary>
+    /// Momento in cui un'email ricevuta è stata letta dal branco; null se non è ancora stata letta.
+    /// Non usato per le email inviate.
+    /// </summary>
+    public DateTimeOffset? ReadAt { get; set; }
+
     public ICollection<EmailRecipient> Recipients { get; set; } = [];
 
     public ICollection<EmailAttachment> Attachments { get; set; } = [];

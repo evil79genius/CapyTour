@@ -31,6 +31,20 @@ public record ManagedSupporterItem(
     int RegionId,
     IReadOnlyList<int> TagIds);
 
+/// <summary>
+/// Email scambiata con un supporter, come compare nell'elenco della pagina di modifica:
+/// il contenuto viene letto a parte, solo quando si apre il messaggio.
+/// </summary>
+public record SupporterEmailItem(
+    int Id,
+    EmailDirection Direction,
+    DateTimeOffset Date,
+    string Subject,
+    bool IsRead)
+{
+    public bool IsIncoming => Direction == EmailDirection.Incoming;
+}
+
 public enum SupporterSort
 {
     Name = 0,
@@ -160,6 +174,10 @@ public class SupporterEditViewModel : IValidatableObject
 
     [ValidateNever]
     public IReadOnlyList<ManagedTag> AllTags { get; set; } = [];
+
+    /// <summary>Email scambiate con il supporter, dalla più recente.</summary>
+    [ValidateNever]
+    public IReadOnlyList<SupporterEmailItem> Emails { get; set; } = [];
 
     public bool IsNew => Id is null;
 

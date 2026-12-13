@@ -133,6 +133,63 @@
         <input asp-for="OsmId" type="hidden" />
     </fieldset>
 
+    @if (!Model.IsNew)
+    {
+        <fieldset class="mb-4" id="supporter-emails">
+            <legend class="h5">Email</legend>
+            @if (Model.Emails.Count == 0)
+            {
+                <p class="text-muted">Nessuna email scambiata con questo supporter.</p>
+            }
+            else
+            {
+                <div class="list-group email-list">
+                    @foreach (var email in Model.Emails)
+                    {
+                        var bodyId = "email-body-" + email.Id;
+                        <div class="list-group-item p-0 email-item @(email.IsIncoming && !email.IsRead ? "email-unread" : "")"
+                             data-email-id="@email.Id" data-incoming="@(email.IsIncoming ? "true" : "false")">
+                            <div class="d-flex align-items-center">
+                                <div class="email-header flex-grow-1 d-flex align-items-center gap-3 px-3 py-2"
+                                     role="button" tabindex="0" aria-expanded="false" aria-controls="@bodyId">
+                                    @if (email.IsIncoming)
+                                    {
+                                        <span class="email-direction email-direction-in" title="Ricevuta dal supporter">
+                                            <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M2 13.5a.5.5 0 0 0 .5.5h6a.5.5 0 0 0 0-1H3.707L13.854 2.854a.5.5 0 0 0-.708-.708L3 12.293V7.5a.5.5 0 0 0-1 0z" /></svg>
+                                            <span class="visually-hidden">Ricevuta dal supporter</span>
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="email-direction email-direction-out" title="Inviata al supporter">
+                                            <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M14 2.5a.5.5 0 0 0-.5-.5h-6a.5.5 0 0 0 0 1h4.793L2.146 13.146a.5.5 0 0 0 .708.708L13 3.707V8.5a.5.5 0 0 0 1 0z" /></svg>
+                                            <span class="visually-hidden">Inviata al supporter</span>
+                                        </span>
+                                    }
+                                    <time class="email-date text-muted small text-nowrap" datetime="@email.Date.ToString("o")">@email.Date.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</time>
+                                    <span class="email-subject text-truncate">@(string.IsNullOrWhiteSpace(email.Subject) ? "(senza oggetto)" : email.Subject)</span>
+                                </div>
+                                @if (email.IsIncoming)
+                                {
+                                    <button type="button" class="btn btn-link email-read-toggle px-3"
+                                            aria-pressed="@(email.IsRead ? "true" : "false")"
+                                            title="@(email.IsRead ? "Letta: segna come da leggere" : "Da leggere: segna come letta")">
+                                        <svg class="email-icon-closed" viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M0 4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2zm2-1a1 1 0 0 0-1 1v.217l7 4.2 7-4.2V4a1 1 0 0 0-1-1zm13 2.383-4.708 2.825L15 11.105zm-.034 6.876-5.64-3.471L8 9.583l-1.326-.795-5.64 3.47A1 1 0 0 0 2 13h12a1 1 0 0 0 .966-.741M1 11.105l4.708-2.897L1 5.383z" /></svg>
+                                        <svg class="email-icon-open" viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8.47 1.318a1 1 0 0 0-.94 0l-6 3.2A1 1 0 0 0 1 5.4v.817l5.75 3.45L8 8.917l1.25.75L15 6.217V5.4a1 1 0 0 0-.53-.882zM15 7.383l-4.778 2.867L15 13.117zm-.035 6.88L8 10.082l-6.965 4.18A1 1 0 0 0 2 15h12a1 1 0 0 0 .965-.738ZM1 13.116l4.778-2.867L1 7.383v5.734ZM7.059.435a2 2 0 0 1 1.882 0l6 3.2A2 2 0 0 1 16 5.4V14a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V5.4a2 2 0 0 1 1.059-1.765z" /></svg>
+                                        <span class="visually-hidden">@(email.IsRead ? "Letta" : "Da leggere")</span>
+                                    </button>
+                                }
+                            </div>
+                            <div class="collapse" id="@bodyId">
+                                <div class="email-body border-top px-3 py-3"></div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </fieldset>
+    }
+
     <div class="d-flex gap-2">
         <button type="submit" class="btn btn-primary">Salva</button>
         <a href="@(Model.ReturnUrl ?? Url.Action("Index"))" class="btn btn-outline-secondary">Annulla</a>
@@ -154,4 +211,10 @@
     <script src="~/js/manage-supporter.js" asp-append-version="true"
             data-geocode-url="@Url.Action("Geocode", "Supporters")"
             data-reverse-url="@Url.Action("Reverse", "Supporters")"></script>
+    @if (Model.Emails.Count > 0)
+    {
+        <script src="~/js/supporter-emails.js" asp-append-version="true"
+                data-email-url="@Url.Action("Email")"
+                data-read-url="@Url.Action("EmailRead")"></script>
+    }
 }

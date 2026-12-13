@@ -1,0 +1,226 @@
+// Gestione supporter: elenco delle email scambiate con il supporter. Il contenuto di ogni messaggio viene letto
+// dal server solo quando lo si apre (a fisarmonica); aprire un messaggio ricevuto lo segna come letto, mentre
+// la busta a destra permette di cambiare lo stato di lettura.
+(() => {
+    const script = document.currentScript;
+    const emailUrl = script.dataset.emailUrl;
+    const readUrl = script.dataset.readUrl;
+
+    const section = document.getElementById('supporter-emails');
+    if (!section)
+        return;
+    const form = document.getElementById('supporter-edit-form');
+    const antiforgeryToken = form.querySelector('input[name="__RequestVerificationToken"]').value;
+
+    const dateFormat = new Intl.DateTimeFormat('it-IT', { dateStyle: 'full', timeStyle: 'short' });
+
+    // ---- Stato di lettura ----
+
+    const setReadState = (item, isRead) => {
+        item.classList.toggle('email-unread', !isRead);
+        const toggle = item.querySelector('.email-read-toggle');
+        if (!toggle)
+            return;
+        toggle.setAttribute('aria-pressed', isRead ? 'true' : 'false');
+        toggle.title = isRead ? 'Letta: segna come da leggere' : 'Da leggere: segna come letta';
+        toggle.querySelector('.visually-hidden').textContent = isRead ? 'Letta' : 'Da leggere';
+    };
+
+    const isRead = item => !item.classList.contains('email-unread');
+
+    const saveReadState = async (item, read) => {
+        const previous = isRead(item);
+        setReadState(item, read);
+        try {
+            const body = new URLSearchParams({
+                id: item.dataset.emailId,
+                read: read ? 'true' : 'false',
+                __RequestVerificationToken: antiforgeryToken,
+            });
+            const response = await fetch(readUrl, { method: 'POST', body });
+            if (!response.ok)
+                throw new Error(response.status);
+            const result = await response.json();
+            setReadState(item, result.isRead);
+        } catch {
+            setReadState(item, previous);
+            alert('Impossibile aggiornare lo stato di lettura dell\'email.');
+        }
+    };
+
+    // ---- Contenuto del messaggio ----
+
+    const element = (tag, className, text) => {
+        const el = document.createElement(tag);
+        if (className)
+            el.className = className;
+        if (text !== undefined)
+            el.textContent = text;
+        return el;
+    };
+
+    const formatAddress = a => a.name ? `${a.name} <${a.address}>` : a.address;
+
+    const formatSize = bytes => {
+        if (bytes < 1024)
+            return `${bytes} B`;
+        if (bytes < 1024 * 1024)
+            return `${(bytes / 1024).toLocaleString('it-IT', { maximumFractionDigits: 1 })} KB`;
+        return `${(bytes / 1024 / 1024).toLocaleString('it-IT', { maximumFractionDigits: 1 })} MB`;
+    };
+
+    // Il corpo HTML arriva da mittenti esterni: viene ripulito (niente script, form, contenuti incorporati,
+    // gestori di eventi e link javascript:) e mostrato in un iframe sandbox in cui gli script non possono girare.
+    const sanitizeHtml = html => {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        doc.querySelectorAll('script, noscript, iframe, frame, frameset, object, embed, applet, form, input, button, select, textarea, meta, link[rel]:not([rel~="stylesheet"]), base')
+            .forEach(el => el.remove());
+        doc.querySelectorAll('*').forEach(el => {
+            for (const attribute of [...el.attributes]) {
+                const name = attribute.name.toLowerCase();
+                const value = attribute.value.replace(/[\u0000- ]/g, '').toLowerCase();
+                if (name.startsWith('on')
+                    || (['href', 'src', 'action', 'formaction', 'xlink:href', 'background', 'poster'].includes(name)
+                        && (value.startsWith('javascript:') || value.startsWith('vbscript:') || value.startsWith('data:text/html')))) {
+                    el.removeAttribute(attribute.name);
+                }
+            }
+        });
+        const head = doc.head;
+        const csp = doc.createElement('meta');
+        csp.httpEquiv = 'Content-Security-Policy';
+        csp.content = "default-src 'none'; img-src 'self' data: https: http:; style-src 'unsafe-inline' https: http:; font-src data: https: http:";
+        head.prepend(csp);
+        const base = doc.createElement('base');
+        base.target = '_blank';
+        head.append(base);
+        const style = doc.createElement('style');
+        style.textContent = 'body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap: anywhere; } img { max-width: 100%; height: auto; }';
+        head.prepend(style);
+        return '<!DOCTYPE html>' + doc.documentElement.outerHTML;
+    };
+
+    const renderHtmlBody = (container, html) => {
+        const frame = element('iframe', 'email-html-frame');
+        frame.title = 'Contenuto dell\'email';
+        // Stessa origine (per misurarne l'altezza) ma senza script; i link si aprono in una nuova scheda.
+        frame.setAttribute('sandbox', 'allow-same-origin allow-popups allow-popups-to-escape-sandbox');
+        frame.setAttribute('referrerpolicy', 'no-referrer');
+        const resize = () => {
+            const doc = frame.contentDocument;
+            if (doc?.documentElement)
+                frame.style.height = `${Math.max(doc.documentElement.scrollHeight, 60) + 2}px`;
+        };
+        frame.addEventListener('load', () => {
+            resize();
+            frame.contentDocument?.querySelectorAll('img').forEach(img => img.addEventListener('load', resize));
+        });
+        frame.srcdoc = sanitizeHtml(html);
+        container.append(frame);
+        return resize;
+    };
+
+    const renderEmail = (container, email) => {
+        container.replaceChildren();
+
+        const meta = element('dl', 'email-meta row small mb-3');
+        const addMeta = (label, value) => {
+            if (!value)
+                return;
+            meta.append(element('dt', 'col-sm-2 text-muted fw-normal', label), element('dd', 'col-sm-10 mb-1', value));
+        };
+        addMeta('Da', formatAddress(email.from));
+        addMeta('A', email.to.map(formatAddress).join(', '));
+        addMeta('Cc', email.cc.map(formatAddress).join(', '));
+        addMeta('Ccn', email.bcc.map(formatAddress).join(', '));
+        addMeta('Data', dateFormat.format(new Date(email.date)));
+        addMeta('Oggetto', email.subject || '(senza oggetto)');
+        container.append(meta);
+
+        let resize = null;
+        if (email.htmlBody) {
+            resize = renderHtmlBody(container, email.htmlBody);
+        } else if (email.textBody) {
+            container.append(element('pre', 'email-text mb-0', email.textBody));
+        } else {
+            container.append(element('p', 'text-muted fst-italic mb-0', 'Messaggio senza contenuto.'));
+        }
+
+        if (email.attachments.length > 0) {
+            const box = element('div', 'mt-3');
+            box.append(element('div', 'small text-muted mb-1', `Allegati (${email.attachments.length})`));
+            const list = element('ul', 'list-unstyled mb-0 email-attachments');
+            for (const attachment of email.attachments) {
+                const li = element('li');
+                const link = element('a', 'link-primary', attachment.fileName);
+                link.href = attachment.url;
+                link.setAttribute('download', attachment.fileName);
+                li.append(link, element('span', 'text-muted small ms-2', formatSize(attachment.size)));
+                list.append(li);
+            }
+            box.append(list);
+            container.append(box);
+        }
+        return resize;
+    };
+
+    const loadEmail = async item => {
+        const container = item.querySelector('.email-body');
+        container.replaceChildren(element('div', 'text-muted small', 'Caricamento…'));
+        try {
+            const response = await fetch(`${emailUrl}/${encodeURIComponent(item.dataset.emailId)}`, {
+                headers: { 'Accept': 'application/json' },
+            });
+            if (!response.ok)
+                throw new Error(response.status);
+            const email = await response.json();
+            item.emailResize = renderEmail(container, email);
+            item.dataset.loaded = 'true';
+        } catch {
+            container.replaceChildren(element('div', 'text-danger small', 'Impossibile caricare l\'email. Riprova.'));
+        }
+    };
+
+    // ---- Apertura e chiusura ----
+
+    const toggleItem = item => {
+        const header = item.querySelector('.email-header');
+        const collapseElement = item.querySelector('.collapse');
+        const collapse = bootstrap.Collapse.getOrCreateInstance(collapseElement, { toggle: false });
+        const opening = header.getAttribute('aria-expanded') !== 'true';
+        header.setAttribute('aria-expanded', opening ? 'true' : 'false');
+        item.classList.toggle('email-open', opening);
+
+        if (!opening) {
+            collapse.hide();
+            return;
+        }
+        collapse.show();
+        if (item.dataset.loaded !== 'true')
+            loadEmail(item);
+        else
+            item.emailResize?.();
+        if (item.dataset.incoming === 'true' && !isRead(item))
+            saveReadState(item, true);
+    };
+
+    section.addEventListener('click', event => {
+        const toggle = event.target.closest('.email-read-toggle');
+        if (toggle) {
+            const item = toggle.closest('.email-item');
+            saveReadState(item, !isRead(item));
+            return;
+        }
+        const header = event.target.closest('.email-header');
+        if (header)
+            toggleItem(header.closest('.email-item'));
+    });
+
+    section.addEventListener('keydown', event => {
+        const header = event.target.closest('.email-header');
+        if (header && (event.key === 'Enter' || event.key === ' ')) {
+            event.preventDefault();
+            toggleItem(header.closest('.email-item'));
+        }
+    });
+})();

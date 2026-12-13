@@ -138,6 +138,9 @@ namespace CapySQLServer.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<DateTimeOffset?>("ReadAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<string>("Subject")
                         .IsRequired()
                         .HasMaxLength(998)
@@ -155,9 +158,9 @@ namespace CapySQLServer.Migrations
 
                     b.HasIndex("MessageId");
 
-                    b.HasIndex("SupporterId");
-
                     b.HasIndex("Direction", "Date");
+
+                    b.HasIndex("SupporterId", "Date");
 
                     b.ToTable("Emails", (string)null);
                 });

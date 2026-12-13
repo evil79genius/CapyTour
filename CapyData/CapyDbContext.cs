@@ -97,6 +97,7 @@ public class CapyDbContext : IdentityDbContext<Capybara, HerdRole, int>
             entity.HasIndex(e => e.MessageId);
             entity.HasIndex(e => e.Date);
             entity.HasIndex(e => new { e.Direction, e.Date });
+            entity.HasIndex(e => new { e.SupporterId, e.Date });
             // Relazione facoltativa: eliminando il supporter l'email resta in archivio, senza associazione.
             entity.HasOne(e => e.Supporter)
                 .WithMany(s => s.Emails)
