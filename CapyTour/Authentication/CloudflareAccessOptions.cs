@@ -1,6 +1,8 @@
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 
@@ -8,16 +10,34 @@ namespace CapyTour.Authentication;
 
 /// <summary>
 /// Configurazione dell'autenticazione delegata a Cloudflare Access (sezione "CloudflareAccess").
+/// L'utente si autentica a monte; l'applicazione verifica il token JWT firmato da Cloudflare
+/// che accompagna ogni richiesta.
 /// </summary>
 public class CloudflareAccessOptions : IValidatableObject
 {
     public const string SectionName = "CloudflareAccess";
 
     /// <summary>
-    /// Header HTTP con cui Cloudflare Access comunica l'email dell'utente già autenticato a monte.
+    /// Dominio del team Cloudflare Zero Trust, es. "https://mioteam.cloudflareaccess.com".
+    /// È l'emittente (iss) atteso dei token e la base da cui si scaricano le chiavi pubbliche.
+    /// </summary>
+    public string TeamDomain { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Application Audience (AUD) tag dell'applicazione Access (o delle applicazioni) che protegge il sito.
+    /// </summary>
+    public List<string> Audiences { get; set; } = [];
+
+    /// <summary>
+    /// Cookie in cui Cloudflare Access memorizza il token JWT dell'utente dopo il login.
     /// </summary>
     [Required]
-    public string HeaderName { get; set; } = "Cf-Access-Authenticated-User-Email";
+    public string JwtCookieName { get; set; } = "CF_Authorization";
+
+    /// <summary>
+    /// Tolleranza sugli orari di validità del token (exp/nbf/iat).
+    /// </summary>
+    public TimeSpan ClockSkew { get; set; } = TimeSpan.FromMinutes(1);
 
     /// <summary>
     /// Header con l'IP originario del client, impostato da Cloudflare. Usato al posto di X-Forwarded-For.
@@ -32,8 +52,35 @@ public class CloudflareAccessOptions : IValidatableObject
     /// </summary>
     public List<string> TrustedProxies { get; set; } = [];
 
+    /// <summary>Vero se sono indicati il dominio del team e almeno un AUD tag.</summary>
+    public bool IsConfigured =>
+        !string.IsNullOrWhiteSpace(TeamDomain) && Audiences.Any(a => !string.IsNullOrWhiteSpace(a));
+
+    /// <summary>Emittente atteso dei token: il dominio del team senza "/" finale.</summary>
+    public string Issuer => TeamDomain.Trim().TrimEnd('/');
+
+    /// <summary>Indirizzo del JWKS con le chiavi pubbliche di firma del team.</summary>
+    public string CertsUrl => $"{Issuer}/cdn-cgi/access/certs";
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        if (!string.IsNullOrWhiteSpace(TeamDomain)
+            && (!Uri.TryCreate(Issuer, UriKind.Absolute, out var uri)
+                || uri.Scheme != Uri.UriSchemeHttps
+                || uri.AbsolutePath != "/"
+                || !string.IsNullOrEmpty(uri.Query)))
+        {
+            yield return new ValidationResult(
+                $"Dominio del team non valido: '{TeamDomain}'. Atteso es. 'https://mioteam.cloudflareaccess.com'.",
+                [nameof(TeamDomain)]);
+        }
+
+        if (Audiences.Any(string.IsNullOrWhiteSpace))
+            yield return new ValidationResult("AUD tag vuoto.", [nameof(Audiences)]);
+
+        if (ClockSkew < TimeSpan.Zero || ClockSkew > TimeSpan.FromMinutes(5))
+            yield return new ValidationResult("La tolleranza deve essere compresa tra 0 e 5 minuti.", [nameof(ClockSkew)]);
+
         foreach (var proxy in TrustedProxies)
         {
             if (!TryParseNetwork(proxy, out _))

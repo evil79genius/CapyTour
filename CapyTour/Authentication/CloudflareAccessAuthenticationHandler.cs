@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -17,16 +19,19 @@ using System.Threading.Tasks;
 namespace CapyTour.Authentication;
 
 /// <summary>
-/// Autentica la richiesta a partire dall'email che Cloudflare Access inserisce in un header HTTP.
+/// Autentica la richiesta verificando il token JWT che Cloudflare Access memorizza nel cookie
+/// <see cref="CloudflareAccessOptions.JwtCookieName"/>: firma (chiavi pubbliche del team), emittente,
+/// audience (AUD tag dell'applicazione) e scadenza. L'utente è identificato dall'email contenuta nel token.
 /// Il login avviene a monte (Cloudflare Access). Un utente che si presenta senza alcun ruolo
 /// (perché sconosciuto o mai assegnato) viene registrato come <see cref="HerdRoleNames.Rover"/>,
 /// annotando momento e indirizzo IP di origine.
 /// </summary>
-public class CloudflareEmailHeaderAuthenticationHandler(
+public class CloudflareAccessAuthenticationHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,
     UrlEncoder encoder,
     IOptions<CloudflareAccessOptions> cloudflareOptions,
+    CloudflareAccessKeyProvider keyProvider,
     UserManager<Capybara> userManager,
     CapyDbContext dbContext) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
@@ -35,15 +40,38 @@ public class CloudflareEmailHeaderAuthenticationHandler(
     /// <summary>Tentativi in caso di conflitto con richieste concorrenti dello stesso nuovo utente.</summary>
     private const int MaxAttempts = 3;
 
+    /// <summary>Algoritmo con cui Cloudflare Access firma i token.</summary>
+    private static readonly string[] ValidAlgorithms = [SecurityAlgorithms.RsaSha256];
+
+    private static readonly JsonWebTokenHandler TokenHandler = new() { MapInboundClaims = false };
+
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        var headerName = cloudflareOptions.Value.HeaderName;
-        if (!Request.Headers.TryGetValue(headerName, out var values))
+        var cloudflare = cloudflareOptions.Value;
+        if (!cloudflare.IsConfigured)
             return AuthenticateResult.NoResult();
 
-        var email = values.ToString().Trim();
-        if (string.IsNullOrEmpty(email))
+        var token = Request.Cookies[cloudflare.JwtCookieName]?.Trim();
+        if (string.IsNullOrEmpty(token))
             return AuthenticateResult.NoResult();
+
+        var validation = await ValidateTokenAsync(token, cloudflare);
+        if (!validation.IsValid)
+        {
+            Logger.LogWarning(validation.Exception, "Token Cloudflare Access non valido da {Ip}.", GetClientIp());
+            return AuthenticateResult.Fail("Token Cloudflare Access non valido.");
+        }
+
+        // I service token di Cloudflare Access non hanno un'email: non corrispondono a un utente.
+        if (validation.SecurityToken is not JsonWebToken jwt
+            || !jwt.TryGetPayloadValue<string>("email", out var email)
+            || string.IsNullOrWhiteSpace(email))
+        {
+            Logger.LogWarning("Token Cloudflare Access senza email da {Ip}.", GetClientIp());
+            return AuthenticateResult.Fail("Token Cloudflare Access senza email.");
+        }
+
+        email = email.Trim();
 
         // Le prime richieste di un nuovo utente possono arrivare in parallelo: chi perde la corsa
         // alla registrazione riparte da zero e ritrova l'utente creato dall'altra richiesta.
@@ -68,6 +96,51 @@ public class CloudflareEmailHeaderAuthenticationHandler(
 
             dbContext.ChangeTracker.Clear();
         }
+    }
+
+    /// <summary>
+    /// Verifica il token. Se è firmato con una chiave non ancora in cache (rotazione delle chiavi
+    /// di Cloudflare) si riscaricano le chiavi e si riprova una volta.
+    /// </summary>
+    private async Task<TokenValidationResult> ValidateTokenAsync(string token, CloudflareAccessOptions cloudflare)
+    {
+        var result = await ValidateWithCurrentKeysAsync(token, cloudflare);
+        if (result.IsValid || result.Exception is not SecurityTokenSignatureKeyNotFoundException)
+            return result;
+
+        keyProvider.RequestRefresh();
+        return await ValidateWithCurrentKeysAsync(token, cloudflare);
+    }
+
+    private async Task<TokenValidationResult> ValidateWithCurrentKeysAsync(string token, CloudflareAccessOptions cloudflare)
+    {
+        IList<SecurityKey> keys;
+        try
+        {
+            keys = await keyProvider.GetSigningKeysAsync(Context.RequestAborted);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogError(ex, "Impossibile scaricare le chiavi di Cloudflare Access da {Url}.", cloudflare.CertsUrl);
+            return new TokenValidationResult { IsValid = false, Exception = ex };
+        }
+
+        var parameters = new TokenValidationParameters
+        {
+            ValidIssuer = cloudflare.Issuer,
+            ValidAudiences = cloudflare.Audiences,
+            IssuerSigningKeys = keys,
+            ValidAlgorithms = ValidAlgorithms,
+            RequireSignedTokens = true,
+            RequireExpirationTime = true,
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ClockSkew = cloudflare.ClockSkew,
+        };
+
+        return await TokenHandler.ValidateTokenAsync(token, parameters);
     }
 
     /// <returns>Il risultato, oppure <c>null</c> se un conflitto di concorrenza richiede un nuovo tentativo.</returns>

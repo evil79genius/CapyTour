@@ -68,16 +68,24 @@ public static class Program
             .AddRoles<HerdRole>()
             .AddEntityFrameworkStores<CapyDbContext>();
 
-        // Autenticazione delegata a Cloudflare Access: l'utente arriva già autenticato e identificato dall'email nell'header.
-        builder.Services.AddOptions<CloudflareAccessOptions>().Bind(builder.Configuration.GetSection(CloudflareAccessOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
+        // Autenticazione delegata a Cloudflare Access: l'utente arriva già autenticato e ogni richiesta porta
+        // un token JWT firmato da Cloudflare, di cui si verificano firma, emittente, audience e scadenza.
+        // Fuori dallo sviluppo la configurazione è obbligatoria; in sviluppo, se manca, nessuno risulta autenticato.
+        builder.Services.AddOptions<CloudflareAccessOptions>().Bind(builder.Configuration.GetSection(CloudflareAccessOptions.SectionName))
+            .ValidateDataAnnotations()
+            .Validate(options => options.IsConfigured || builder.Environment.IsDevelopment(),
+                $"Configurare {CloudflareAccessOptions.SectionName}:{nameof(CloudflareAccessOptions.TeamDomain)} e {CloudflareAccessOptions.SectionName}:{nameof(CloudflareAccessOptions.Audiences)}.")
+            .ValidateOnStart();
+        builder.Services.AddHttpClient(CloudflareAccessKeyProvider.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
+        builder.Services.AddSingleton<CloudflareAccessKeyProvider>();
         builder.Services.AddAuthentication(options =>
             {
-                options.DefaultScheme = CloudflareEmailHeaderAuthenticationHandler.SchemeName;
-                options.DefaultAuthenticateScheme = CloudflareEmailHeaderAuthenticationHandler.SchemeName;
-                options.DefaultChallengeScheme = CloudflareEmailHeaderAuthenticationHandler.SchemeName;
-                options.DefaultForbidScheme = CloudflareEmailHeaderAuthenticationHandler.SchemeName;
+                options.DefaultScheme = CloudflareAccessAuthenticationHandler.SchemeName;
+                options.DefaultAuthenticateScheme = CloudflareAccessAuthenticationHandler.SchemeName;
+                options.DefaultChallengeScheme = CloudflareAccessAuthenticationHandler.SchemeName;
+                options.DefaultForbidScheme = CloudflareAccessAuthenticationHandler.SchemeName;
             })
-            .AddScheme<AuthenticationSchemeOptions, CloudflareEmailHeaderAuthenticationHandler>(CloudflareEmailHeaderAuthenticationHandler.SchemeName, null);
+            .AddScheme<AuthenticationSchemeOptions, CloudflareAccessAuthenticationHandler>(CloudflareAccessAuthenticationHandler.SchemeName, null);
 
         // Geolocalizzazione indirizzi su OpenStreetMap (Nominatim).
         builder.Services.AddMemoryCache();
