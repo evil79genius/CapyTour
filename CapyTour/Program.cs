@@ -127,6 +127,15 @@ public static class Program
         builder.Services.AddOptions<InboundEmailOptions>().Bind(builder.Configuration.GetSection(InboundEmailOptions.SectionName));
         builder.Services.AddScoped<InboundEmailService>();
 
+        // Invio delle email tramite Cloudflare Email Sending (API REST).
+        builder.Services.AddOptions<CloudflareEmailSendingOptions>().Bind(builder.Configuration.GetSection(CloudflareEmailSendingOptions.SectionName));
+        builder.Services.AddHttpClient<CloudflareEmailSender>((serviceProvider, client) =>
+        {
+            var sending = serviceProvider.GetRequiredService<IOptions<CloudflareEmailSendingOptions>>().Value;
+            client.BaseAddress = new Uri(sending.BaseUrl.EndsWith('/') ? sending.BaseUrl : sending.BaseUrl + "/");
+            client.Timeout = TimeSpan.FromSeconds(30);
+        });
+
         // L'IP originario del client arriva da Cloudflare in CF-Connecting-IP: senza questa impostazione
         // tutte le richieste sembrerebbero provenire dalla macchina su cui gira il tunnel.
         builder.Services.AddOptions<ForwardedHeadersOptions>().Configure<IOptions<CloudflareAccessOptions>>((options, cloudflare) =>

@@ -3,11 +3,14 @@ using CapyData.Models;
 using CapyTour.Models;
 using CapyTour.Services;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -19,7 +22,10 @@ namespace CapyTour.Controllers;
 /// </summary>
 [Authorize(Roles = HerdRoleNames.Matriarch + "," + HerdRoleNames.HerdLeader)]
 [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
-public class ManageSupportersController(CapyDbContext dbContext, IGeocodingService geocoder) : Controller
+public partial class ManageSupportersController(
+    CapyDbContext dbContext,
+    IGeocodingService geocoder,
+    CloudflareEmailSender emailSender) : Controller
 {
     /// <summary>Chiave TempData del messaggio di esito, mostrato dalla pagina a cui si torna.</summary>
     public const string MessageKey = "ManageSupportersMessage";
@@ -38,6 +44,12 @@ public class ManageSupportersController(CapyDbContext dbContext, IGeocodingServi
             .OrderBy(r => r.Name)
             .Select(r => new ManagedRegion(r.Id, r.Name, r.Supporters.Count))
             .ToListAsync(cancellationToken);
+        model.AllEmailTemplates = await dbContext.EmailTemplates
+            .AsNoTracking()
+            .OrderBy(t => t.Description)
+            .Select(t => new ManagedEmailTemplate(t.Id, t.Description))
+            .ToListAsync(cancellationToken);
+        model.EmailSendingConfigured = emailSender.IsConfigured;
         ViewData["Message"] = TempData[MessageKey];
         return View(model);
     }
@@ -292,6 +304,78 @@ public class ManageSupportersController(CapyDbContext dbContext, IGeocodingServi
             return File(attachment.Content, contentType);
         return File(attachment.Content, contentType, attachment.FileName);
     }
+
+    /// <summary>
+    /// Invia a un supporter l'email del modello indicato, sostituendo nel corpo ogni {{nome}} o {{name}}
+    /// (senza distinzione di maiuscole) con il nome del supporter, e la archivia tra le sue email.
+    /// La pagina chiama questa azione una volta per ciascun destinatario scelto, così ognuno riceve
+    /// un messaggio separato e l'avanzamento è visibile.
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SendEmail(int supporterId, int templateId, CancellationToken cancellationToken)
+    {
+        if (!emailSender.IsConfigured)
+            return BadRequest(new { Error = "L'invio delle email non è configurato." });
+
+        var template = await dbContext.EmailTemplates
+            .AsNoTracking()
+            .FirstOrDefaultAsync(t => t.Id == templateId, cancellationToken);
+        if (template is null)
+            return NotFound(new { Error = "Modello di email non trovato." });
+        if (string.IsNullOrWhiteSpace(template.Subject) || string.IsNullOrWhiteSpace(template.Body))
+            return BadRequest(new { Error = "Il modello non ha oggetto o testo." });
+
+        var supporter = await dbContext.Supporters
+            .AsNoTracking()
+            .Where(s => s.Id == supporterId)
+            .Select(s => new { s.Id, s.Name, s.Email })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (supporter is null)
+            return NotFound(new { Error = "Supporter non trovato." });
+        if (string.IsNullOrWhiteSpace(supporter.Email))
+            return BadRequest(new { Error = "Il supporter non ha un indirizzo email." });
+
+        // Il corpo è HTML: il nome va codificato.
+        var encodedName = WebUtility.HtmlEncode(supporter.Name);
+        var body = NameToken().Replace(template.Body, _ => encodedName);
+        var address = supporter.Email.Trim();
+
+        string? messageId;
+        try
+        {
+            messageId = await emailSender.SendAsync(address, supporter.Name, template.Subject, body, cancellationToken);
+        }
+        catch (EmailSendingException ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { Error = ex.Message });
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var email = new Email
+        {
+            Direction = EmailDirection.Outgoing,
+            SupporterId = supporter.Id,
+            MessageId = messageId is { Length: <= 500 } ? messageId : null,
+            FromAddress = emailSender.FromAddress,
+            FromName = emailSender.FromName,
+            Subject = template.Subject,
+            HtmlBody = body,
+            TextBody = CloudflareEmailSender.HtmlToText(body),
+            Date = now,
+            CreatedAt = now,
+        };
+        email.Recipients.Add(new EmailRecipient { Kind = EmailRecipientKind.To, Address = address, Name = supporter.Name });
+        dbContext.Emails.Add(email);
+        // Il messaggio è già partito: se l'archiviazione fallisce l'invio va comunque considerato riuscito.
+        await dbContext.SaveChangesAsync(CancellationToken.None);
+
+        return Ok(new { email.Id });
+    }
+
+    /// <summary>Segnaposto del nome nel corpo del modello: {{nome}} o {{name}}, senza distinzione di maiuscole.</summary>
+    [GeneratedRegex(@"\{\{(?:nome|name)\}\}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NameToken();
 
     /// <summary>
     /// Torna alla pagina di partenza (ricerca con i filtri e la vista della mappa di prima, oppure calendario

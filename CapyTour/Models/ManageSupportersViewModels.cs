@@ -14,6 +14,9 @@ public record ManagedTag(int Id, string Name, TagKind Kind, int SupporterCount);
 /// <summary>Regione selezionabile nei filtri, con il numero di supporter che vi si trovano.</summary>
 public record ManagedRegion(int Id, string Name, int SupporterCount);
 
+/// <summary>Modello di email nel menu di invio dell'elenco dei supporter.</summary>
+public record ManagedEmailTemplate(int Id, string Description);
+
 /// <summary>Supporter inviato alla pagina di gestione (mappa ed elenco), filtrato e ordinato nel browser.</summary>
 public record ManagedSupporterItem(
     int Id,
@@ -89,6 +92,12 @@ public class SupporterSearchViewModel
 
     [ValidateNever]
     public IReadOnlyList<ManagedRegion> AllRegions { get; set; } = [];
+
+    /// <summary>Modelli di email inviabili ai supporter selezionati nell'elenco.</summary>
+    public IReadOnlyList<ManagedEmailTemplate> AllEmailTemplates { get; set; } = [];
+
+    /// <summary>Indica se l'invio tramite Cloudflare Email Sending è configurato.</summary>
+    public bool EmailSendingConfigured { get; set; }
 }
 
 /// <summary>

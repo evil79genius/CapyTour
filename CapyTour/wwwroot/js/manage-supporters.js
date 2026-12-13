@@ -6,6 +6,8 @@
 //   a richiesta elenca invece solo quelli senza posizione, nascondendo la mappa.
 // - Filtri, pagina e vista della mappa sono riportati nell'indirizzo della pagina, così tornando dalla
 //   modifica di un supporter si ritrova la stessa ricerca.
+// - I supporter con email si possono selezionare nell'elenco (la selezione resta cambiando pagina o filtri)
+//   e ricevere, uno per uno, un modello di email scelto in calce.
 // I contenuti sono costruiti con textContent: i dati inseriti dagli utenti non vengono mai interpretati come HTML.
 (function () {
     'use strict';
@@ -14,6 +16,8 @@
     const dataUrl = script.dataset.dataUrl;
     const editUrl = script.dataset.editUrl;
     const createUrl = script.dataset.createUrl;
+    const sendEmailUrl = script.dataset.sendEmailUrl;
+    const emailSending = script.dataset.emailSending === 'true';
 
     const CLUSTER_RADIUS_PX = 50;
     const MAX_ZOOM = 19;
@@ -43,6 +47,16 @@
     const summaryBox = $('results-summary');
     const resultsBody = $('results-body');
     const pager = $('results-pager');
+    const selectPageInput = $('select-page');
+    const selectionSummary = $('selection-summary');
+    const selectionClear = $('selection-clear');
+    const templateInput = $('email-template');
+    const sendButton = $('send-email-button');
+    const sendProgress = $('send-email-progress');
+    const sendProgressBar = sendProgress.querySelector('.progress-bar');
+    const sendStatus = $('send-email-status');
+    const sendErrors = $('send-email-errors');
+    const antiforgeryToken = document.querySelector('input[name="__RequestVerificationToken"]').value;
 
     // ---------------------------------------------------------------- stato iniziale dall'indirizzo
 
@@ -134,6 +148,9 @@
     let regionsById = new Map();
     let entries = [];      // { supporter, marker|null, search }
     let filtered = [];     // entries che rispettano i filtri
+    let shownEntries = []; // entries nella pagina corrente dell'elenco
+    const selected = new Set(); // id dei supporter selezionati per l'invio
+    let sending = false;
 
     function tagNames(s, kind) {
         return s.tagIds
@@ -288,13 +305,14 @@
         const first = (page - 1) * size;
         const shown = visible.slice(first, first + size);
 
+        shownEntries = shown;
         resultsBody.replaceChildren(...shown.map(resultRow));
         if (shown.length === 0) {
             const tr = el('tr');
             const td = el('td', 'text-muted', filtered.length === 0
                 ? 'Nessun supporter corrisponde ai filtri.'
                 : 'Nessun supporter nell\'area visibile della mappa: sposta o allontana la mappa.');
-            td.colSpan = 9;
+            td.colSpan = 10;
             tr.append(td);
             resultsBody.append(tr);
         }
@@ -305,12 +323,34 @@
               + (unlocatedInput.checked ? ' senza posizione.' : ' nell\'area visibile della mappa.');
 
         renderPager(pages);
+        updateSelection();
         syncUrl();
     }
 
     function resultRow(entry) {
         const s = entry.supporter;
         const tr = el('tr');
+
+        const selectCell = el('td', 'text-center');
+        const check = el('input', 'form-check-input js-select-supporter');
+        check.type = 'checkbox';
+        check.value = String(s.id);
+        if (s.email) {
+            check.checked = selected.has(s.id);
+            check.setAttribute('aria-label', 'Seleziona ' + s.name);
+            check.addEventListener('change', () => {
+                if (check.checked) selected.add(s.id);
+                else selected.delete(s.id);
+                updateSelection();
+            });
+        } else {
+            check.disabled = true;
+            check.title = 'Senza indirizzo email';
+            check.setAttribute('aria-label', s.name + ': senza indirizzo email');
+        }
+        check.disabled = check.disabled || sending;
+        selectCell.append(check);
+        tr.append(selectCell);
 
         const nameCell = el('td');
         nameCell.append(link(editHref(s), s.name));
@@ -410,6 +450,123 @@
         }
         item('›', page + 1, { disabled: page === pages, ariaLabel: 'Pagina successiva' });
     }
+
+    // ---------------------------------------------------------------- selezione e invio email
+
+    function updateSelection() {
+        const n = selected.size;
+        selectionSummary.textContent = n === 0
+            ? 'Nessun supporter selezionato.'
+            : n === 1 ? '1 supporter selezionato.' : n + ' supporter selezionati.';
+        selectionClear.hidden = n === 0 || sending;
+
+        // Casella dell'intestazione: tutti, alcuni o nessuno dei selezionabili della pagina.
+        const selectable = shownEntries.filter(e => e.supporter.email);
+        const checkedCount = selectable.filter(e => selected.has(e.supporter.id)).length;
+        selectPageInput.disabled = selectable.length === 0 || sending;
+        selectPageInput.checked = selectable.length > 0 && checkedCount === selectable.length;
+        selectPageInput.indeterminate = checkedCount > 0 && checkedCount < selectable.length;
+
+        sendButton.disabled = !emailSending || sending || n === 0 || !templateInput.value;
+        templateInput.disabled = !emailSending || sending || templateInput.options.length <= 1;
+        sendButton.textContent = sending ? 'Invio in corso…' : n > 0 ? 'Invia a ' + n : 'Invia';
+    }
+
+    function setRowChecks() {
+        for (const input of resultsBody.querySelectorAll('.js-select-supporter')) {
+            const id = Number(input.value);
+            const entry = shownEntries.find(e => e.supporter.id === id);
+            input.checked = selected.has(id);
+            input.disabled = sending || !(entry && entry.supporter.email);
+        }
+    }
+
+    selectPageInput.addEventListener('change', () => {
+        for (const entry of shownEntries) {
+            if (!entry.supporter.email) continue;
+            if (selectPageInput.checked) selected.add(entry.supporter.id);
+            else selected.delete(entry.supporter.id);
+        }
+        setRowChecks();
+        updateSelection();
+    });
+
+    selectionClear.addEventListener('click', () => {
+        selected.clear();
+        setRowChecks();
+        updateSelection();
+    });
+
+    templateInput.addEventListener('change', updateSelection);
+
+    async function sendOne(supporter, templateId) {
+        const body = new URLSearchParams({
+            supporterId: String(supporter.id),
+            templateId: templateId,
+            __RequestVerificationToken: antiforgeryToken,
+        });
+        let response;
+        try {
+            response = await fetch(sendEmailUrl, {
+                method: 'POST',
+                body,
+                headers: { 'Accept': 'application/json' },
+                credentials: 'same-origin',
+            });
+        } catch {
+            return 'connessione non riuscita.';
+        }
+        if (response.ok) return null;
+        try {
+            const data = await response.json();
+            if (data && data.error) return data.error;
+        } catch { /* risposta non JSON */ }
+        return 'errore HTTP ' + response.status + '.';
+    }
+
+    sendButton.addEventListener('click', async () => {
+        const templateId = templateInput.value;
+        const byId = new Map(entries.map(e => [e.supporter.id, e.supporter]));
+        const recipients = Array.from(selected).map(id => byId.get(id)).filter(s => s && s.email);
+        if (!templateId || recipients.length === 0) return;
+
+        const templateName = templateInput.selectedOptions[0].textContent;
+        const question = 'Inviare il modello «' + templateName + '» a '
+            + (recipients.length === 1 ? '1 supporter' : recipients.length + ' supporter')
+            + '? Ognuno riceverà un messaggio separato.';
+        if (!confirm(question)) return;
+
+        sending = true;
+        setRowChecks();
+        updateSelection();
+        sendProgress.hidden = false;
+        sendErrors.replaceChildren();
+        sendProgressBar.classList.remove('bg-success', 'bg-warning');
+
+        let sent = 0, failed = 0;
+        for (const supporter of recipients) {
+            const error = await sendOne(supporter, templateId);
+            if (error) {
+                failed++;
+                sendErrors.append(el('li', null, supporter.name + ' <' + supporter.email + '>: ' + error));
+            } else {
+                sent++;
+                // Inviati: escono dalla selezione, così un nuovo invio riguarda solo chi non l'ha ricevuto.
+                selected.delete(supporter.id);
+            }
+            const done = sent + failed;
+            sendProgressBar.style.width = Math.round(done * 100 / recipients.length) + '%';
+            sendStatus.textContent = 'Inviate ' + sent + ' di ' + recipients.length
+                + (failed ? ', ' + failed + ' non riuscite' : '') + '…';
+        }
+
+        sending = false;
+        sendProgressBar.classList.add(failed ? 'bg-warning' : 'bg-success');
+        sendStatus.textContent = (sent === 1 ? 'Inviata 1 email' : 'Inviate ' + sent + ' email')
+            + (failed ? '; ' + failed + ' non riuscite (restano selezionate):' : '.');
+        setRowChecks();
+        updateSelection();
+    });
 
     // ---------------------------------------------------------------- indirizzo della pagina
 

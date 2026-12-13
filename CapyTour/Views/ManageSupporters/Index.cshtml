@@ -170,6 +170,10 @@
     <table class="table table-sm table-hover align-middle">
         <thead>
             <tr>
+                <th class="text-center" style="width: 1%;">
+                    <input type="checkbox" class="form-check-input" id="select-page"
+                           title="Seleziona i supporter con email di questa pagina" aria-label="Seleziona i supporter con email di questa pagina" />
+                </th>
                 <th>Nome</th>
                 <th>Contatti</th>
                 <th>Offre</th>
@@ -188,6 +192,55 @@
     <ul class="pagination pagination-sm flex-wrap" id="results-pager"></ul>
 </nav>
 
+@* Invio di un modello di email ai supporter selezionati: un messaggio separato per ciascuno. *@
+@Html.AntiForgeryToken()
+<section class="card card-body mb-4" id="send-email" aria-labelledby="send-email-title">
+    <h2 class="h6" id="send-email-title">Invia email ai supporter selezionati</h2>
+    <div class="d-flex flex-wrap align-items-center gap-2 small mb-2">
+        <span id="selection-summary" aria-live="polite">Nessun supporter selezionato.</span>
+        <button type="button" class="btn btn-sm btn-link p-0" id="selection-clear" hidden>Deseleziona tutti</button>
+    </div>
+    @if (!Model.EmailSendingConfigured)
+    {
+        <div class="alert alert-warning small mb-2">
+            L'invio delle email non è configurato: indicare <code>CloudflareEmailSending:AccountId</code>,
+            <code>ApiToken</code> e <code>FromAddress</code> nella configurazione.
+        </div>
+    }
+    else if (Model.AllEmailTemplates.Count == 0)
+    {
+        <div class="alert alert-warning small mb-2">
+            Non ci sono modelli di email: <a asp-controller="EmailTemplates" asp-action="Index">crearne uno</a>.
+        </div>
+    }
+    <div class="row g-2 align-items-end">
+        <div class="col-md-6">
+            <label for="email-template" class="form-label">Modello di email</label>
+            <select id="email-template" class="form-select" disabled="@(!Model.EmailSendingConfigured || Model.AllEmailTemplates.Count == 0)">
+                <option value="">Scegli un modello…</option>
+                @foreach (var template in Model.AllEmailTemplates)
+                {
+                    <option value="@template.Id">@template.Description</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-auto">
+            <button type="button" class="btn btn-primary" id="send-email-button" disabled>Invia</button>
+        </div>
+    </div>
+    <p class="small text-muted mt-2 mb-0">
+        Ogni destinatario riceve un messaggio separato; nel testo <code>{{nome}}</code> e <code>{{name}}</code>
+        (maiuscole o minuscole indifferenti) sono sostituiti dal nome del supporter.
+    </p>
+    <div id="send-email-progress" class="mt-2" hidden>
+        <div class="progress" role="progressbar" aria-label="Avanzamento dell'invio">
+            <div class="progress-bar" style="width: 0%"></div>
+        </div>
+        <div class="small mt-1" id="send-email-status" aria-live="polite"></div>
+        <ul class="small text-danger mb-0 mt-1" id="send-email-errors"></ul>
+    </div>
+</section>
+
 @section Scripts {
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
             integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
@@ -195,5 +248,7 @@
     <script src="~/js/manage-supporters.js" asp-append-version="true"
             data-data-url="@Url.Action("Data")"
             data-edit-url="@Url.Action("Edit")"
-            data-create-url="@Url.Action("Create")"></script>
+            data-create-url="@Url.Action("Create")"
+            data-send-email-url="@Url.Action("SendEmail")"
+            data-email-sending="@(Model.EmailSendingConfigured ? "true" : "false")"></script>
 }
