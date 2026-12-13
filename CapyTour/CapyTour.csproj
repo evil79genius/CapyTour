@@ -30,7 +30,15 @@
 
   <ItemGroup>
     <ProjectReference Include="..\CapyPostgreSQL\CapyPostgreSQL.csproj" />
-    <ProjectReference Include="..\CapySQLServer\CapySQLServer.csproj" />
+    <ProjectReference Include="..\CapySQLServer\CapySQLServer.csproj" Condition="'$(RuntimeIdentifier)' != 'linux-arm64'"/>
   </ItemGroup>
+
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'linux-arm64'">
+    <DefineConstants>$(DefineConstants);LINUX_ARM64</DefineConstants>
+  </PropertyGroup>
+
+  <Target Name="PackageToTar" AfterTargets="AfterPublish">
+    <Exec Command="tar --exclude=appsettings.Development.json --exclude=appsettings.Production.json --exclude=CapySQLServer.dll -cvzf $(PublishUrl)..\capytour-$(RuntimeIdentifier).tar.gz -C $(PublishDir) ." />
+  </Target>
 
 </Project>

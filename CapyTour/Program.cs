@@ -50,6 +50,7 @@ public static class Program
                         npgsqlOptions.MigrationsAssembly(typeof(CapyPostgreSQL.IDbInfo).Assembly);
                     });
                     break;
+#if !LINUX_ARM64
                 case DatabaseProvider.SqlServer:
                     options.UseSqlServer(databaseConfig.ConnectionString, sqlServerOptions =>
                     {
@@ -57,6 +58,7 @@ public static class Program
                         sqlServerOptions.MigrationsAssembly(typeof(CapySQLServer.IDbInfo).Assembly);
                     });
                     break;
+#endif
                 default:
                     throw new InvalidOperationException($"Unsupported database provider: {databaseConfig.Provider}");
             }
