@@ -74,7 +74,10 @@ public partial class ManageSupportersController(
                 s.Address,
                 s.Latitude,
                 s.Longitude,
-                s.PlannedVisitOn,
+                s.PlannedVisits
+                    .OrderBy(v => v.Date)
+                    .Select(v => new PlannedVisitItem { Date = v.Date, Time = v.Time })
+                    .ToList(),
                 s.CreatedAt,
                 s.RegionId,
                 s.Tags.Select(t => t.Id).ToList(),
@@ -120,6 +123,7 @@ public partial class ManageSupportersController(
         if (!await ApplyAsync(model, supporter, cancellationToken))
             return await EditView(model, cancellationToken);
         await ApplyTagsAsync(model, supporter, cancellationToken);
+        ApplyVisits(model, supporter);
 
         dbContext.Supporters.Add(supporter);
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -148,6 +152,7 @@ public partial class ManageSupportersController(
         var supporter = await dbContext.Supporters
             .AsNoTracking()
             .Include(s => s.Tags)
+            .Include(s => s.PlannedVisits)
             .FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
         if (supporter is null)
             return NotFound();
@@ -160,7 +165,10 @@ public partial class ManageSupportersController(
             Phone = supporter.Phone,
             Url = supporter.Url,
             OtherOffer = supporter.OtherOffer,
-            PlannedVisitOn = supporter.PlannedVisitOn,
+            PlannedVisits = supporter.PlannedVisits
+                .OrderBy(v => v.Date)
+                .Select(v => new PlannedVisitItem { Date = v.Date, Time = v.Time })
+                .ToList(),
             Address = supporter.Address,
             Latitude = SupporterEditViewModel.FormatCoordinate(supporter.Latitude),
             Longitude = SupporterEditViewModel.FormatCoordinate(supporter.Longitude),
@@ -181,6 +189,7 @@ public partial class ManageSupportersController(
     {
         var supporter = await dbContext.Supporters
             .Include(s => s.Tags)
+            .Include(s => s.PlannedVisits)
             .FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
         if (supporter is null)
             return NotFound();
@@ -193,6 +202,7 @@ public partial class ManageSupportersController(
         if (!await ApplyAsync(model, supporter, cancellationToken))
             return await EditView(model, cancellationToken);
         await ApplyTagsAsync(model, supporter, cancellationToken);
+        ApplyVisits(model, supporter);
         await dbContext.SaveChangesAsync(cancellationToken);
 
         TempData[MessageKey] = $"Sostenitore «{supporter.Name}» aggiornato.";
@@ -524,7 +534,6 @@ public partial class ManageSupportersController(
         supporter.Phone = Clean(model.Phone);
         supporter.Url = Clean(model.Url);
         supporter.OtherOffer = Clean(model.OtherOffer);
-        supporter.PlannedVisitOn = model.PlannedVisitOn;
         supporter.Address = Clean(model.Address);
         supporter.RegionId = regionId;
 
@@ -575,6 +584,28 @@ public partial class ManageSupportersController(
             supporter.Tags.Remove(tag);
         foreach (var tag in wanted.Where(t => !supporter.Tags.Contains(t)))
             supporter.Tags.Add(tag);
+    }
+
+    /// <summary>
+    /// Allinea le visite del supporter a quelle del form, riconoscendole dalla data (che non si modifica):
+    /// rimuove quelle tolte, aggiorna l'ora di quelle rimaste e aggiunge le nuove.
+    /// </summary>
+    private static void ApplyVisits(SupporterEditViewModel model, Supporter supporter)
+    {
+        var wanted = model.PlannedVisits
+            .GroupBy(v => v.Date)
+            .ToDictionary(g => g.Key, g => g.First().Time);
+
+        foreach (var visit in supporter.PlannedVisits.Where(v => !wanted.ContainsKey(v.Date)).ToList())
+            supporter.PlannedVisits.Remove(visit);
+        foreach (var (date, time) in wanted)
+        {
+            var visit = supporter.PlannedVisits.FirstOrDefault(v => v.Date == date);
+            if (visit is null)
+                supporter.PlannedVisits.Add(new Visit { Date = date, Time = time });
+            else
+                visit.Time = time;
+        }
     }
 
     private static string? Clean(string? value) =>

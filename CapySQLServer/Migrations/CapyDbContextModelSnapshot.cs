@@ -497,9 +497,6 @@ namespace CapySQLServer.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
-                    b.Property<DateOnly?>("PlannedVisitOn")
-                        .HasColumnType("date");
-
                     b.Property<int?>("RegionId")
                         .HasColumnType("int");
 
@@ -510,8 +507,6 @@ namespace CapySQLServer.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedAt");
-
-                    b.HasIndex("PlannedVisitOn");
 
                     b.HasIndex("RegionId");
 
@@ -548,6 +543,33 @@ namespace CapySQLServer.Migrations
                         .IsUnique();
 
                     b.ToTable("Tags", (string)null);
+                });
+
+            modelBuilder.Entity("CapyData.Models.Visit", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<int>("SupporterId")
+                        .HasColumnType("int");
+
+                    b.Property<TimeOnly?>("Time")
+                        .HasColumnType("time");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Date");
+
+                    b.HasIndex("SupporterId", "Date")
+                        .IsUnique();
+
+                    b.ToTable("Visits", (string)null);
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<int>", b =>
@@ -710,6 +732,17 @@ namespace CapySQLServer.Migrations
                     b.Navigation("Region");
                 });
 
+            modelBuilder.Entity("CapyData.Models.Visit", b =>
+                {
+                    b.HasOne("CapyData.Models.Supporter", "Supporter")
+                        .WithMany("PlannedVisits")
+                        .HasForeignKey("SupporterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Supporter");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<int>", b =>
                 {
                     b.HasOne("CapyData.Models.HerdRole", null)
@@ -791,6 +824,8 @@ namespace CapySQLServer.Migrations
             modelBuilder.Entity("CapyData.Models.Supporter", b =>
                 {
                     b.Navigation("Emails");
+
+                    b.Navigation("PlannedVisits");
                 });
 #pragma warning restore 612, 618
         }

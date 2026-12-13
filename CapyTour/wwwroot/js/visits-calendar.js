@@ -1,10 +1,11 @@
 // Calendario delle visite programmate ai supporter.
 // - Vista mensile (griglia di settimane da lunedì a domenica) o settimanale; più visite nello stesso giorno.
-// - Ogni visita mostra il nome del supporter (collegato alla sua modifica) e i suoi tag.
+// - Ogni visita mostra l'ora (se indicata), il nome del supporter (collegato alla sua modifica) e i suoi tag.
+//   Nello stesso giorno le visite arrivano dal server già ordinate: prima quelle senza ora, poi per ora.
 // - Filtro solo per tag: tra tag dello stesso tipo vale "or", tra tipi diversi "and". Si applica subito.
 // - Vista, periodo e tag scelti sono riportati nell'indirizzo della pagina, così tornando dalla modifica
 //   di un supporter si ritrova lo stesso calendario.
-// Le date sono gestite come giorni locali ("aaaa-mm-gg"), senza orari né fusi.
+// Le date sono gestite come giorni locali ("aaaa-mm-gg") e le ore come "hh:mm", senza fusi.
 // I contenuti sono costruiti con textContent: i dati inseriti dagli utenti non vengono mai interpretati come HTML.
 (function () {
     'use strict';
@@ -57,7 +58,7 @@
 
     let tagsById = new Map();
     let tagOrder = new Map();  // posizione di ogni tag nell'elenco (per tipo e nome), per ordinarli nelle visite
-    let visits = [];        // { id, name, date, tagIds }
+    let visits = [];        // { id, name, date, time, tagIds }, con time "hh:mm" o null
     let filterInputs = [];
 
     for (const input of viewInputs) input.checked = input.value === view;
@@ -143,9 +144,14 @@
 
     function visitItem(visit) {
         const item = el('div', 'vc-event');
-        const link = el('a', 'vc-event-name', visit.name);
+        const link = el('a', 'vc-event-name');
+        if (visit.time) {
+            link.append(el('span', 'vc-event-time', visit.time));
+            link.append(' ');
+        }
+        link.append(visit.name);
         link.href = editHref(visit);
-        link.title = visit.name;
+        link.title = visit.time ? visit.time + ' ' + visit.name : visit.name;
         item.append(link);
 
         const tags = visit.tagIds

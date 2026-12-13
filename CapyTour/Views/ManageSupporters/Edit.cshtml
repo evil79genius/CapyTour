@@ -7,6 +7,7 @@
         (Title: "Disponibilità", Tags: Model.AllTags.Where(t => t.Kind == TagKind.Offer).ToList()),
         (Title: "Altri tag", Tags: Model.AllTags.Where(t => t.Kind == TagKind.Custom).ToList()),
     }.Where(g => g.Tags.Count > 0).ToList();
+    var italian = System.Globalization.CultureInfo.GetCultureInfo("it-IT");
 }
 
 @section Head {
@@ -34,15 +35,10 @@
     <fieldset class="mb-4">
         <legend class="h5">Anagrafica e contatti</legend>
         <div class="row g-3">
-            <div class="col-md-8">
+            <div class="col-12">
                 <label asp-for="Name" class="form-label">Nome *</label>
                 <input asp-for="Name" class="form-control" />
                 <span asp-validation-for="Name" class="text-danger"></span>
-            </div>
-            <div class="col-md-4">
-                <label asp-for="PlannedVisitOn" class="form-label"></label>
-                <input asp-for="PlannedVisitOn" class="form-control" type="date" />
-                <span asp-validation-for="PlannedVisitOn" class="text-danger"></span>
             </div>
             <div class="col-md-4">
                 <label asp-for="Email" class="form-label"></label>
@@ -65,6 +61,49 @@
                 <span asp-validation-for="OtherOffer" class="text-danger"></span>
             </div>
         </div>
+    </fieldset>
+
+    <fieldset class="mb-4" id="planned-visits">
+        <legend class="h5">Visite programmate</legend>
+        <ul class="list-group mb-2 visit-list" aria-live="polite">
+            @for (var i = 0; i < Model.PlannedVisits.Count; i++)
+            {
+                var visit = Model.PlannedVisits[i];
+                <li class="list-group-item d-flex flex-wrap align-items-center gap-2 visit-row" data-date="@visit.Date.ToString("yyyy-MM-dd")">
+                    <input type="hidden" class="visit-date" name="PlannedVisits[@i].Date" value="@visit.Date.ToString("yyyy-MM-dd")" />
+                    <span class="visit-day fw-semibold me-auto">@visit.Date.ToString("dddd d MMMM yyyy", italian)</span>
+                    <label class="small text-muted mb-0" for="visit-time-@i">Ora</label>
+                    <input type="time" class="form-control form-control-sm visit-time" id="visit-time-@i" style="width: auto;"
+                           name="PlannedVisits[@i].Time" value="@visit.Time?.ToString("HH:mm")" />
+                    <button type="button" class="btn btn-sm btn-outline-danger visit-remove">Rimuovi</button>
+                </li>
+            }
+            <li class="list-group-item text-muted visit-empty" hidden="@(Model.PlannedVisits.Count > 0)">Nessuna visita programmata.</li>
+        </ul>
+        <span asp-validation-for="PlannedVisits" class="text-danger"></span>
+        <div class="row g-2 align-items-end">
+            <div class="col-auto">
+                <label for="new-visit-date" class="form-label">Data</label>
+                <input id="new-visit-date" type="date" class="form-control" />
+            </div>
+            <div class="col-auto">
+                <label for="new-visit-time" class="form-label">Ora (facoltativa)</label>
+                <input id="new-visit-time" type="time" class="form-control" />
+            </div>
+            <div class="col-auto">
+                <button type="button" class="btn btn-outline-primary" id="add-visit-button">Aggiungi visita</button>
+            </div>
+        </div>
+        <div id="visit-error" class="small text-danger mt-1" role="alert"></div>
+        <template id="visit-row-template">
+            <li class="list-group-item d-flex flex-wrap align-items-center gap-2 visit-row">
+                <input type="hidden" class="visit-date" />
+                <span class="visit-day fw-semibold me-auto"></span>
+                <label class="small text-muted mb-0">Ora</label>
+                <input type="time" class="form-control form-control-sm visit-time" style="width: auto;" />
+                <button type="button" class="btn btn-sm btn-outline-danger visit-remove">Rimuovi</button>
+            </li>
+        </template>
     </fieldset>
 
     <fieldset class="mb-4">
@@ -219,6 +258,7 @@
 @section Scripts {
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
             integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script src="~/js/planned-visits.js" asp-append-version="true"></script>
     <script src="~/js/manage-supporter.js" asp-append-version="true"
             data-geocode-url="@Url.Action("Geocode", "Supporters")"
             data-reverse-url="@Url.Action("Reverse", "Supporters")"></script>

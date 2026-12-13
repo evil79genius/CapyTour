@@ -38,10 +38,10 @@ public class Supporter
     public DateTimeOffset CreatedAt { get; set; }
 
     /// <summary>
-    /// Data in cui si programma di visitare il luogo. Gestita solo dal branco (HerdLeader/Matriarch),
-    /// non compilabile dal modulo pubblico.
+    /// Visite programmate al luogo (al più una per giorno). Gestite solo dal branco (HerdLeader/Matriarch),
+    /// non compilabili dal modulo pubblico.
     /// </summary>
-    public DateOnly? PlannedVisitOn { get; set; }
+    public ICollection<Visit> PlannedVisits { get; set; } = [];
 
     /// <summary>
     /// Regione, sempre ricavata dalla posizione e mai indicata dall'utente:

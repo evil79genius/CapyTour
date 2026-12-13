@@ -17,6 +17,7 @@ public class CapyDbContext : IdentityDbContext<Capybara, HerdRole, int>
     public DbSet<Tag> Tags => Set<Tag>();
     public DbSet<Region> Regions => Set<Region>();
     public DbSet<EmailTemplate> EmailTemplates => Set<EmailTemplate>();
+    public DbSet<Visit> Visits => Set<Visit>();
     public DbSet<Email> Emails => Set<Email>();
     public DbSet<EmailRecipient> EmailRecipients => Set<EmailRecipient>();
     public DbSet<EmailAttachment> EmailAttachments => Set<EmailAttachment>();
@@ -36,7 +37,6 @@ public class CapyDbContext : IdentityDbContext<Capybara, HerdRole, int>
             entity.Property(s => s.Address).HasMaxLength(500);
             entity.Property(s => s.OsmType).HasMaxLength(20);
             entity.HasIndex(s => s.CreatedAt);
-            entity.HasIndex(s => s.PlannedVisitOn);
             entity.HasOne(s => s.Region)
                 .WithMany(r => r.Supporters)
                 .HasForeignKey(s => s.RegionId)
@@ -53,6 +53,18 @@ public class CapyDbContext : IdentityDbContext<Capybara, HerdRole, int>
                         join.HasKey("SupporterId", "TagId");
                         join.HasIndex("TagId");
                     });
+        });
+
+        builder.Entity<Visit>(entity =>
+        {
+            entity.ToTable("Visits");
+            // Al più una visita per giorno per ciascun supporter.
+            entity.HasIndex(v => new { v.SupporterId, v.Date }).IsUnique();
+            entity.HasIndex(v => v.Date);
+            entity.HasOne(v => v.Supporter)
+                .WithMany(s => s.PlannedVisits)
+                .HasForeignKey(v => v.SupporterId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<Region>(entity =>

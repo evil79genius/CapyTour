@@ -70,7 +70,10 @@
                 tags.append(el('span', 'badge text-bg-secondary fw-normal me-1', tag.name));
         }
         tr.append(tags);
-        tr.append(el('td', 'text-nowrap small', formatDay(s.plannedVisitOn)));
+        const visits = el('td', 'text-nowrap small');
+        for (const visit of s.plannedVisits)
+            visits.append(el('div', null, formatDay(visit.date) + (visit.time ? ' ' + visit.time.slice(0, 5) : '')));
+        tr.append(visits);
 
         const actions = el('td', 'text-end');
         const button = el('button', 'btn btn-sm btn-primary', 'Assegna');

@@ -136,6 +136,12 @@ body {
   text-decoration: none;
 }
 
+.vc-event-time {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--bs-secondary-color);
+}
+
 .vc-event-name:hover {
   text-decoration: underline;
 }

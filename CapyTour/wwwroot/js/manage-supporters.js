@@ -130,6 +130,24 @@
         return d + '/' + m + '/' + y;
     }
 
+    // Visita { date: "2026-12-11", time: "15:30:00" | null } -> "11/12/2026 15:30"
+    function formatVisit(visit) {
+        return formatDay(visit.date) + (visit.time ? ' ' + visit.time.slice(0, 5) : '');
+    }
+
+    // Data della prossima visita (da oggi in poi) o, se non ce ne sono, dell'ultima passata: null senza visite.
+    function visitSortKey(s) {
+        const visits = s.plannedVisits;
+        if (visits.length === 0) return null;
+        const today = todayIso();
+        return (visits.find(v => v.date >= today) || visits[visits.length - 1]).date;
+    }
+
+    function todayIso() {
+        const now = new Date();
+        return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+    }
+
     function returnUrl() {
         return location.pathname + location.search;
     }
@@ -184,7 +202,8 @@
         const custom = tagNames(s, 'custom');
         if (custom.length) row('Tag', custom.join(', '));
         if (s.address) row('Indirizzo', s.address);
-        if (s.plannedVisitOn) row('Visita programmata', formatDay(s.plannedVisitOn));
+        if (s.plannedVisits.length) row(s.plannedVisits.length === 1 ? 'Visita programmata' : 'Visite programmate',
+            s.plannedVisits.map(formatVisit).join(', '));
         row('Inserito il', createdLongFormat.format(new Date(s.createdAt)));
 
         const actions = el('div', 'mt-2');
@@ -227,10 +246,10 @@
         if (!f.tagGroups.every(group => s.tagIds.some(id => group.has(id)))) return false;
         if (f.unreadEmails && !(s.unreadEmailCount > 0)) return false;
         if (f.unlocated && entry.marker) return false;
-        if (f.hasVisit && !s.plannedVisitOn) return false;
-        // Le date ISO "aaaa-mm-gg" si confrontano correttamente come stringhe.
-        if (f.visitFrom && !(s.plannedVisitOn && s.plannedVisitOn >= f.visitFrom)) return false;
-        if (f.visitTo && !(s.plannedVisitOn && s.plannedVisitOn <= f.visitTo)) return false;
+        if (f.hasVisit && s.plannedVisits.length === 0) return false;
+        // Periodo: basta una visita che vi cada. Le date ISO "aaaa-mm-gg" si confrontano correttamente come stringhe.
+        if ((f.visitFrom || f.visitTo) && !s.plannedVisits.some(v =>
+            (!f.visitFrom || v.date >= f.visitFrom) && (!f.visitTo || v.date <= f.visitTo))) return false;
         return true;
     }
 
@@ -241,7 +260,7 @@
     const comparers = {
         Name: (a, b) => a.supporter.name.localeCompare(b.supporter.name, 'it', { sensitivity: 'base' }),
         PlannedVisit: (a, b) => {
-            const x = a.supporter.plannedVisitOn, y = b.supporter.plannedVisitOn;
+            const x = visitSortKey(a.supporter), y = visitSortKey(b.supporter);
             if (x !== y) {
                 if (!x) return 1;
                 if (!y) return -1;
@@ -383,7 +402,9 @@
         }
         tr.append(tags);
 
-        tr.append(el('td', 'text-nowrap', formatDay(s.plannedVisitOn)));
+        const visitsCell = el('td', 'text-nowrap');
+        for (const visit of s.plannedVisits) visitsCell.append(el('div', null, formatVisit(visit)));
+        tr.append(visitsCell);
         tr.append(el('td', 'text-nowrap small', createdFormat.format(new Date(s.createdAt))));
 
         const actions = el('td', 'text-nowrap');

@@ -28,7 +28,7 @@ public class VisitsCalendarController(CapyDbContext dbContext) : Controller
         return View();
     }
 
-    /// <summary>Tag e visite programmate, in JSON: il calendario le filtra e le dispone nel browser.</summary>
+    /// <summary>Tag e visite programmate (ordinate per giorno e ora), in JSON: il calendario le filtra e le dispone nel browser.</summary>
     [HttpGet]
     public async Task<IActionResult> Data(CancellationToken cancellationToken)
     {
@@ -39,17 +39,20 @@ public class VisitsCalendarController(CapyDbContext dbContext) : Controller
             .Select(t => new { t.Id, t.Name, t.Kind })
             .ToListAsync(cancellationToken);
 
-        var visits = await dbContext.Supporters
+        // Nello stesso giorno prima le visite senza ora, poi quelle con l'ora in ordine crescente.
+        var visits = await dbContext.Visits
             .AsNoTracking()
-            .Where(s => s.PlannedVisitOn != null)
-            .OrderBy(s => s.PlannedVisitOn)
-            .ThenBy(s => s.Name)
-            .Select(s => new
+            .OrderBy(v => v.Date)
+            .ThenBy(v => v.Time != null)
+            .ThenBy(v => v.Time)
+            .ThenBy(v => v.Supporter!.Name)
+            .Select(v => new
             {
-                s.Id,
-                s.Name,
-                Date = s.PlannedVisitOn!.Value,
-                TagIds = s.Tags.Select(t => t.Id).ToList(),
+                v.Supporter!.Id,
+                v.Supporter.Name,
+                v.Date,
+                Time = v.Time == null ? null : v.Time.Value.ToString("HH:mm"),
+                TagIds = v.Supporter.Tags.Select(t => t.Id).ToList(),
             })
             .ToListAsync(cancellationToken);
 

@@ -64,7 +64,7 @@ window.CapySupporterFilter = (() => {
         const hasSupporterCriteria = f =>
             f.regions.size > 0 || f.tagGroups.length > 0 || !!f.visitFrom || !!f.visitTo || f.hasVisit || f.unlocated;
 
-        // Criteri sui dati del sostenitore (testo escluso): { regionId, tagIds, plannedVisitOn, located }.
+        // Criteri sui dati del sostenitore (testo escluso): { regionId, tagIds, plannedVisits, located }.
         const matchesSupporter = (s, f) => {
             if (f.regions.size > 0 && !f.regions.has(s.regionId))
                 return false;
@@ -72,12 +72,11 @@ window.CapySupporterFilter = (() => {
                 return false;
             if (f.unlocated && s.located)
                 return false;
-            if (f.hasVisit && !s.plannedVisitOn)
+            if (f.hasVisit && s.plannedVisits.length === 0)
                 return false;
-            // Le date ISO "aaaa-mm-gg" si confrontano correttamente come stringhe.
-            if (f.visitFrom && !(s.plannedVisitOn && s.plannedVisitOn >= f.visitFrom))
-                return false;
-            if (f.visitTo && !(s.plannedVisitOn && s.plannedVisitOn <= f.visitTo))
+            // Periodo: basta una visita che vi cada. Le date ISO "aaaa-mm-gg" si confrontano correttamente come stringhe.
+            if ((f.visitFrom || f.visitTo) && !s.plannedVisits.some(v =>
+                (!f.visitFrom || v.date >= f.visitFrom) && (!f.visitTo || v.date <= f.visitTo)))
                 return false;
             return true;
         };

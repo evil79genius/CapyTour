@@ -17,6 +17,14 @@ public record ManagedRegion(int Id, string Name, int SupporterCount);
 /// <summary>Modello di email nel menu di invio dell'elenco dei supporter.</summary>
 public record ManagedEmailTemplate(int Id, string Description);
 
+/// <summary>Visita programmata, come inviata alle pagine (JSON) e come modificata nel form del supporter.</summary>
+public class PlannedVisitItem
+{
+    public DateOnly Date { get; set; }
+
+    public TimeOnly? Time { get; set; }
+}
+
 /// <summary>Supporter inviato alla pagina di gestione (mappa ed elenco), filtrato e ordinato nel browser.</summary>
 public record ManagedSupporterItem(
     int Id,
@@ -28,7 +36,7 @@ public record ManagedSupporterItem(
     string? Address,
     double? Latitude,
     double? Longitude,
-    DateOnly? PlannedVisitOn,
+    IReadOnlyList<PlannedVisitItem> PlannedVisits,
     DateTimeOffset CreatedAt,
     int? RegionId,
     IReadOnlyList<int> TagIds,
@@ -78,13 +86,13 @@ public class SupporterSearchViewModel
     /// <summary>Regioni scelte: basta che il supporter si trovi in una di esse.</summary>
     public List<int> RegionIds { get; set; } = [];
 
-    /// <summary>Visita programmata a partire da questa data (inclusa).</summary>
+    /// <summary>Almeno una visita programmata a partire da questa data (inclusa) e fino a <see cref="VisitTo"/>.</summary>
     public DateOnly? VisitFrom { get; set; }
 
-    /// <summary>Visita programmata fino a questa data (inclusa).</summary>
+    /// <summary>Almeno una visita programmata fino a questa data (inclusa) e da <see cref="VisitFrom"/>.</summary>
     public DateOnly? VisitTo { get; set; }
 
-    /// <summary>Solo supporter con una visita programmata.</summary>
+    /// <summary>Solo supporter con almeno una visita programmata.</summary>
     public bool HasVisit { get; set; }
 
     /// <summary>Solo supporter con almeno un'email ricevuta non ancora letta.</summary>
@@ -140,9 +148,11 @@ public class SupporterEditViewModel : IValidatableObject
     [Display(Name = "Altro che offre")]
     public string? OtherOffer { get; set; }
 
-    [Display(Name = "Visita programmata il")]
-    [DataType(DataType.Date)]
-    public DateOnly? PlannedVisitOn { get; set; }
+    /// <summary>
+    /// Visite programmate, al più una per giorno: la data di una visita già inserita non si modifica,
+    /// l'ora sì.
+    /// </summary>
+    public List<PlannedVisitItem> PlannedVisits { get; set; } = [];
 
     [StringLength(500)]
     [Display(Name = "Indirizzo")]
@@ -241,6 +251,13 @@ public class SupporterEditViewModel : IValidatableObject
                 yield return new ValidationResult("Latitudine non valida (da -90 a 90).", [nameof(Latitude)]);
             if (ParseCoordinate(Longitude) is not (>= -180 and <= 180))
                 yield return new ValidationResult("Longitudine non valida (da -180 a 180).", [nameof(Longitude)]);
+        }
+
+        if (PlannedVisits.GroupBy(v => v.Date).Any(g => g.Count() > 1))
+        {
+            yield return new ValidationResult(
+                "Non è possibile programmare più visite nella stessa data.",
+                [nameof(PlannedVisits)]);
         }
 
         var tooLong = ParseNewTags().FirstOrDefault(n => n.Length > MaxTagNameLength);
