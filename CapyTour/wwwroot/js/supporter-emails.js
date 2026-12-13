@@ -2,6 +2,7 @@
 // dal server solo quando lo si apre (a fisarmonica); aprire un messaggio ricevuto lo segna come letto, mentre
 // la busta a destra permette di cambiare lo stato di lettura. In cima all'elenco «Nuova email» apre l'editor
 // per scrivere al supporter; il pulsante Rispondi di ogni riga apre lo stesso editor con il messaggio citato.
+// Usato anche nella pagina di una conversazione (data-section-id): lì l'editor c'è solo se si può rispondere.
 (() => {
     const script = document.currentScript;
     const supporterId = script.dataset.supporterId;
@@ -11,11 +12,10 @@
     const sendUrl = script.dataset.sendUrl;
     const maxAttachmentsSize = Number(script.dataset.maxAttachmentsSize);
 
-    const section = document.getElementById('supporter-emails');
+    const section = document.getElementById(script.dataset.sectionId || 'supporter-emails');
     if (!section)
         return;
-    const form = document.getElementById('supporter-edit-form');
-    const antiforgeryToken = form.querySelector('input[name="__RequestVerificationToken"]').value;
+    const antiforgeryToken = document.querySelector('input[name="__RequestVerificationToken"]').value;
 
     const dateFormat = new Intl.DateTimeFormat('it-IT', { dateStyle: 'full', timeStyle: 'short' });
 
@@ -277,7 +277,7 @@
     // ---- Nuova email e risposte ----
 
     const composerElement = document.getElementById('emailComposer');
-    const composer = new bootstrap.Modal(composerElement);
+    const composer = composerElement ? new bootstrap.Modal(composerElement) : null;
     const composerTitle = document.getElementById('email-composer-title');
     const subjectInput = document.getElementById('compose-subject');
     const bodyElement = document.getElementById('compose-body');
@@ -285,7 +285,7 @@
     const sendButton = document.getElementById('btn-compose-send');
     const emailList = section.querySelector('.email-list');
     const composeButton = section.querySelector('.email-compose');
-    const editorOptions = CapyEmailEditor.options('#compose-body', '#compose-body-toolbar');
+    const editorOptions = composer ? CapyEmailEditor.options('#compose-body', '#compose-body-toolbar') : null;
     const attachmentInput = document.getElementById('compose-attachments');
     const attachmentList = document.getElementById('compose-attachment-list');
     let replyToId = null;
@@ -323,7 +323,7 @@
         composeError.dataset.attachments = tooBig ? 'true' : 'false';
     };
 
-    attachmentInput.addEventListener('change', () => {
+    attachmentInput?.addEventListener('change', () => {
         for (const file of attachmentInput.files) {
             const duplicate = attachments.some(a => a.name === file.name && a.size === file.size && a.lastModified === file.lastModified);
             if (!duplicate && file.size > 0)
@@ -334,7 +334,7 @@
         renderAttachments();
     });
 
-    attachmentList.addEventListener('click', event => {
+    attachmentList?.addEventListener('click', event => {
         const remove = event.target.closest('.compose-attachment-remove');
         if (!remove)
             return;
@@ -423,9 +423,9 @@
         }
     };
 
-    composerElement.addEventListener('hide.bs.modal', () => tinymce.remove('#compose-body'));
+    composerElement?.addEventListener('hide.bs.modal', () => tinymce.remove('#compose-body'));
 
-    sendButton.addEventListener('click', async () => {
+    sendButton?.addEventListener('click', async () => {
         const editor = tinymce.get('compose-body');
         const subject = subjectInput.value.trim();
         const html = editor ? editor.getContent() : bodyElement.innerHTML;
@@ -473,7 +473,10 @@
             const template = document.createElement('template');
             template.innerHTML = (await response.text()).trim();
             emailList.querySelector('.email-empty')?.remove();
-            composeButton.after(template.content);
+            if (composeButton)
+                composeButton.after(template.content);
+            else
+                emailList.prepend(template.content);
             composer.hide();
         } catch (error) {
             sendButton.disabled = false;
@@ -487,12 +490,12 @@
             deleteAttachment(deleteButton);
             return;
         }
-        if (event.target.closest('.email-compose')) {
+        if (composer && event.target.closest('.email-compose')) {
             openComposer('Nuova email', '', '', null);
             return;
         }
         const replyButton = event.target.closest('.email-reply');
-        if (replyButton) {
+        if (composer && replyButton) {
             reply(replyButton.closest('.email-item'));
             return;
         }

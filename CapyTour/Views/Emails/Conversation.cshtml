@@ -1,0 +1,205 @@
+@model EmailConversationViewModel
+@{
+    ViewData["Title"] = string.IsNullOrWhiteSpace(Model.Subject) ? "(senza oggetto)" : Model.Subject;
+    var conversationUrl = Url.Action("Conversation", new { id = Model.EmailId, returnUrl = Model.ReturnUrl });
+    var canSend = Model.ReplySupporter is not null;
+}
+
+<div class="mb-2">
+    <a href="@(Model.ReturnUrl ?? Url.Action("Index"))" class="link-secondary small">&larr; Torna alle email</a>
+</div>
+<h1 class="h3 text-break">@ViewData["Title"]</h1>
+<p class="text-muted small">@(Model.Emails.Count == 1 ? "1 messaggio" : $"{Model.Emails.Count} messaggi")</p>
+
+@if (ViewData["Message"] is string message)
+{
+    <div class="alert alert-success alert-dismissible" role="status">
+        @message
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Chiudi"></button>
+    </div>
+}
+
+@Html.AntiForgeryToken()
+
+@if (Model.Supporters.Count > 0)
+{
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+        <span class="text-muted small">@(Model.Supporters.Count == 1 ? "Sostenitore:" : "Sostenitori:")</span>
+        @foreach (var supporter in Model.Supporters)
+        {
+            <a asp-controller="ManageSupporters" asp-action="Edit" asp-route-id="@supporter.Id" asp-route-returnUrl="@conversationUrl"
+               class="btn btn-sm btn-outline-secondary">@supporter.Name</a>
+        }
+    </div>
+}
+
+@if (Model.UnassignedCount > 0)
+{
+    <section class="card border-warning mb-3" aria-labelledby="unassigned-title">
+        <div class="card-body">
+            <h2 class="h6" id="unassigned-title">
+                @(Model.UnassignedCount == Model.Emails.Count
+                    ? (Model.UnassignedCount == 1 ? "Questa email non ha un sostenitore" : "Queste email non hanno un sostenitore")
+                    : (Model.UnassignedCount == 1 ? "1 email della conversazione non ha un sostenitore" : $"{Model.UnassignedCount} email della conversazione non hanno un sostenitore"))
+            </h2>
+            <p class="small text-muted mb-2">
+                Associando un sostenitore, le email della conversazione ancora senza sostenitore compariranno tra le sue.
+                @if (Model.SuggestedEmail is not null)
+                {
+                    <span>Corrispondente: <strong>@(Model.SuggestedName is null ? Model.SuggestedEmail : $"{Model.SuggestedName} <{Model.SuggestedEmail}>")</strong>.</span>
+                }
+            </p>
+            <div class="d-flex flex-wrap gap-2">
+                @foreach (var supporter in Model.Supporters)
+                {
+                    <form asp-action="Assign" asp-route-id="@Model.EmailId" method="post" class="d-inline">
+                        <input type="hidden" name="supporterId" value="@supporter.Id" />
+                        <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                        <button type="submit" class="btn btn-outline-primary">Assegna a «@supporter.Name»</button>
+                    </form>
+                }
+                <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#assignSupporter">
+                    Assegna a un sostenitore esistente…
+                </button>
+                <a asp-controller="ManageSupporters" asp-action="Create"
+                   asp-route-assignEmailId="@Model.EmailId"
+                   asp-route-name="@Model.SuggestedName"
+                   asp-route-email="@Model.SuggestedEmail"
+                   asp-route-returnUrl="@conversationUrl"
+                   class="btn btn-outline-primary">Crea un nuovo sostenitore</a>
+            </div>
+        </div>
+    </section>
+}
+
+<section id="conversation-emails" data-can-send="@(canSend ? "true" : "false")" aria-label="Messaggi">
+    <div class="list-group email-list">
+        @foreach (var email in Model.Emails)
+        {
+            <partial name="~/Views/ManageSupporters/_EmailItem.cshtml" model="email" />
+        }
+    </div>
+    @if (Model.Supporters.Count > 0 && !canSend)
+    {
+        <p class="small text-muted mt-2">
+            @if (!Model.EmailSendingConfigured)
+            {
+                <text>Non si può rispondere: l'invio delle email non è configurato.</text>
+            }
+            else if (Model.Supporters.Count > 1)
+            {
+                <text>Non si può rispondere da qui: la conversazione riguarda più sostenitori.</text>
+            }
+            else
+            {
+                <text>Non si può rispondere: il sostenitore non ha un indirizzo email salvato.</text>
+            }
+        </p>
+    }
+</section>
+
+@if (Model.ReplySupporter is { } replySupporter)
+{
+    <div class="modal fade" id="emailComposer" tabindex="-1" data-bs-backdrop="static" aria-labelledby="email-composer-title">
+        <div class="modal-dialog modal-xl">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="email-composer-title">Rispondi</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">A</label>
+                        <div class="form-control-plaintext py-0">@replySupporter.Name &lt;@replySupporter.Email&gt;</div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="compose-subject" class="form-label">Oggetto</label>
+                        <input id="compose-subject" class="form-control" maxlength="500" />
+                    </div>
+                    <div class="mb-3">
+                        <label for="compose-body" class="form-label">Testo</label>
+                        <div id="compose-body-toolbar" class="sticky-top"></div>
+                        <div id="compose-body" class="form-control bg-white" style="min-height: 600px; cursor: text;"></div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="compose-attachments" class="form-label">Allegati</label>
+                        <input id="compose-attachments" type="file" class="form-control" multiple />
+                        <div class="form-text">Si possono aggiungere più file, anche in più volte: fino a 15 MB in tutto.</div>
+                        <ul id="compose-attachment-list" class="list-group mt-2 d-none" aria-live="polite"></ul>
+                    </div>
+                    <div id="compose-error" class="alert alert-danger d-none" role="alert"></div>
+                </div>
+                <div class="modal-footer">
+                    <button id="btn-compose-send" type="button" class="btn btn-primary">Invia</button>
+                    <button type="button" class="btn btn-outline-primary" data-bs-dismiss="modal">Chiudi</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (Model.UnassignedCount > 0)
+{
+    @* Ricerca di un sostenitore esistente con i filtri della gestione sostenitori. *@
+    <div class="modal fade" id="assignSupporter" tabindex="-1" aria-labelledby="assign-supporter-title">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="assign-supporter-title">Assegna a un sostenitore esistente</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="card card-body mb-3">
+                        <partial name="_SupporterFilterFields" model="@(new SupporterFilterFieldsModel("assign", Model.AllTags, Model.AllRegions))" />
+                    </div>
+                    <div id="assign-summary" class="small text-muted mb-2" role="status" aria-live="polite">Caricamento…</div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Nome</th>
+                                    <th>Contatti</th>
+                                    <th>Regione</th>
+                                    <th>Luogo</th>
+                                    <th>Tag</th>
+                                    <th>Visita</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody id="assign-results"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-primary" data-bs-dismiss="modal">Chiudi</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <form asp-action="Assign" asp-route-id="@Model.EmailId" method="post" id="assign-form" class="d-none">
+        <input type="hidden" name="supporterId" />
+        <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+    </form>
+}
+
+@section Scripts {
+    @if (canSend)
+    {
+        <script src="~/lib/tinymce/tinymce.min.js"></script>
+        <script src="~/js/email-editor.js" asp-append-version="true"></script>
+    }
+    <script src="~/js/supporter-emails.js" asp-append-version="true"
+            data-section-id="conversation-emails"
+            data-supporter-id="@Model.ReplySupporter?.Id"
+            data-email-url="@Url.Action("Email")"
+            data-read-url="@Url.Action("EmailRead")"
+            data-delete-attachment-url="@Url.Action("DeleteEmailAttachment")"
+            data-send-url="@Url.Action("SendMessage", "ManageSupporters")"
+            data-max-attachments-size="@(15 * 1024 * 1024)"></script>
+    @if (Model.UnassignedCount > 0)
+    {
+        <script src="~/js/supporter-filter.js" asp-append-version="true"></script>
+        <script src="~/js/assign-supporter.js" asp-append-version="true"
+                data-data-url="@Url.Action("Data", "ManageSupporters")"></script>
+    }
+}

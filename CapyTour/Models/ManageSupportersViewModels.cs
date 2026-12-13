@@ -48,6 +48,12 @@ public record SupporterEmailItem(
     bool HasAttachments)
 {
     public bool IsIncoming => Direction == EmailDirection.Incoming;
+
+    /// <summary>Mittente da mostrare nella riga (nelle conversazioni, dove i messaggi possono avere mittenti diversi).</summary>
+    public string? From { get; init; }
+
+    /// <summary>Indica se si può rispondere all'email dalla pagina (che deve avere l'editor delle email).</summary>
+    public bool CanReply { get; init; } = true;
 }
 
 public enum SupporterSort
@@ -173,6 +179,13 @@ public class SupporterEditViewModel : IValidatableObject
 
     [ValidateNever]
     public DateTimeOffset? CreatedAt { get; set; }
+
+    /// <summary>
+    /// Solo per i nuovi sostenitori creati da una conversazione: un'email della conversazione, le cui email
+    /// senza sostenitore vengono associate al nuovo sostenitore.
+    /// </summary>
+    public int? AssignEmailId { get; set; }
+
     /// <summary>Pagina di ricerca da cui si è arrivati (con filtri e vista della mappa), a cui tornare dopo il salvataggio.</summary>
     [ValidateNever]
     public string? ReturnUrl { get; set; }

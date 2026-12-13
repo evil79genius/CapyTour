@@ -26,7 +26,8 @@ namespace CapyTour.Controllers;
 public partial class ManageSupportersController(
     CapyDbContext dbContext,
     IGeocodingService geocoder,
-    CloudflareEmailSender emailSender) : Controller
+    CloudflareEmailSender emailSender,
+    EmailConversationService conversations) : Controller
 {
     /// <summary>Chiave TempData del messaggio di esito, mostrato dalla pagina a cui si torna.</summary>
     public const string MessageKey = "ManageSupportersMessage";
@@ -88,10 +89,23 @@ public partial class ManageSupportersController(
         });
     }
 
+    /// <summary>
+    /// Nuovo sostenitore. Con <paramref name="assignEmailId"/> (dalla pagina di una conversazione) nome ed email
+    /// arrivano già compilati con il corrispondente e, al salvataggio, il sostenitore viene associato alle email
+    /// della conversazione ancora senza sostenitore.
+    /// </summary>
     [HttpGet]
-    public async Task<IActionResult> Create(string? returnUrl, CancellationToken cancellationToken)
+    public async Task<IActionResult> Create(string? returnUrl, int? assignEmailId, string? name, string? email,
+        CancellationToken cancellationToken)
     {
-        return await EditView(new SupporterEditViewModel { ReturnUrl = returnUrl }, cancellationToken);
+        var model = new SupporterEditViewModel { ReturnUrl = returnUrl };
+        if (assignEmailId is not null && await dbContext.Emails.AnyAsync(e => e.Id == assignEmailId, cancellationToken))
+        {
+            model.AssignEmailId = assignEmailId;
+            model.Name = Clean(name);
+            model.Email = Clean(email);
+        }
+        return await EditView(model, cancellationToken);
     }
 
     [HttpPost]
@@ -110,7 +124,21 @@ public partial class ManageSupportersController(
         dbContext.Supporters.Add(supporter);
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        TempData[MessageKey] = $"Sostenitore «{supporter.Name}» inserito.";
+        if (model.AssignEmailId is { } emailId)
+        {
+            var count = await conversations.AssignAsync(emailId, supporter.Id, CancellationToken.None) ?? 0;
+            // Si torna alla conversazione, che mostra il messaggio di esito.
+            TempData[EmailsController.MessageKey] = count switch
+            {
+                0 => $"Sostenitore «{supporter.Name}» inserito.",
+                1 => $"Sostenitore «{supporter.Name}» inserito e associato a 1 email.",
+                _ => $"Sostenitore «{supporter.Name}» inserito e associato a {count} email.",
+            };
+        }
+        else
+        {
+            TempData[MessageKey] = $"Sostenitore «{supporter.Name}» inserito.";
+        }
         return BackToIndex(model.ReturnUrl);
     }
 
@@ -184,152 +212,6 @@ public partial class ManageSupportersController(
 
         TempData[MessageKey] = $"Sostenitore «{supporter.Name}» eliminato.";
         return BackToIndex(returnUrl);
-    }
-
-    /// <summary>
-    /// Contenuto di un'email associata a un supporter, letto solo quando la si apre nella pagina di modifica.
-    /// Le immagini incorporate (cid:) puntano all'indirizzo del rispettivo allegato e non compaiono tra gli allegati.
-    /// </summary>
-    [HttpGet]
-    public async Task<IActionResult> Email(int id, CancellationToken cancellationToken)
-    {
-        var email = await dbContext.Emails
-            .AsNoTracking()
-            .Where(e => e.Id == id && e.SupporterId != null)
-            .Select(e => new
-            {
-                e.Id,
-                e.Direction,
-                e.FromAddress,
-                e.FromName,
-                e.Subject,
-                e.HtmlBody,
-                e.TextBody,
-                Date = e.Date ?? e.CreatedAt,
-                e.ReadAt,
-                Recipients = e.Recipients
-                    .OrderBy(r => r.Kind).ThenBy(r => r.Id)
-                    .Select(r => new { r.Kind, r.Address, r.Name })
-                    .ToList(),
-                Attachments = e.Attachments
-                    .OrderBy(a => a.Id)
-                    .Select(a => new { a.Id, a.FileName, a.ContentType, a.ContentId, a.Size })
-                    .ToList(),
-            })
-            .FirstOrDefaultAsync(cancellationToken);
-        if (email is null)
-            return NotFound();
-
-        var html = email.HtmlBody;
-        var embeddedIds = new HashSet<int>();
-        if (!string.IsNullOrEmpty(html))
-        {
-            foreach (var attachment in email.Attachments.Where(a => a.ContentId is not null))
-            {
-                var reference = "cid:" + attachment.ContentId;
-                if (html.Contains(reference, StringComparison.OrdinalIgnoreCase))
-                {
-                    var url = Url.Action(nameof(EmailAttachment), new { id = attachment.Id, inline = true })!;
-                    html = html.Replace(reference, url, StringComparison.OrdinalIgnoreCase);
-                    embeddedIds.Add(attachment.Id);
-                }
-            }
-        }
-
-        return Ok(new
-        {
-            email.Id,
-            Incoming = email.Direction == EmailDirection.Incoming,
-            From = new { Address = email.FromAddress, Name = email.FromName },
-            To = email.Recipients.Where(r => r.Kind == EmailRecipientKind.To).Select(r => new { r.Address, r.Name }),
-            Cc = email.Recipients.Where(r => r.Kind == EmailRecipientKind.Cc).Select(r => new { r.Address, r.Name }),
-            Bcc = email.Recipients.Where(r => r.Kind == EmailRecipientKind.Bcc).Select(r => new { r.Address, r.Name }),
-            email.Subject,
-            email.Date,
-            IsRead = email.ReadAt is not null,
-            HtmlBody = html,
-            email.TextBody,
-            Attachments = email.Attachments
-                .Where(a => !embeddedIds.Contains(a.Id))
-                .Select(a => new
-                {
-                    a.Id,
-                    a.FileName,
-                    a.ContentType,
-                    a.Size,
-                    Url = Url.Action(nameof(EmailAttachment), new { id = a.Id }),
-                }),
-        });
-    }
-
-    /// <summary>Segna un'email ricevuta come letta o da leggere.</summary>
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> EmailRead(int id, bool read, CancellationToken cancellationToken)
-    {
-        var email = await dbContext.Emails
-            .FirstOrDefaultAsync(e => e.Id == id && e.SupporterId != null, cancellationToken);
-        if (email is null)
-            return NotFound();
-        if (email.Direction != EmailDirection.Incoming)
-            return BadRequest();
-
-        if (read != (email.ReadAt is not null))
-        {
-            email.ReadAt = read ? DateTimeOffset.UtcNow : null;
-            await dbContext.SaveChangesAsync(cancellationToken);
-        }
-        return Ok(new { IsRead = email.ReadAt is not null });
-    }
-
-    /// <summary>
-    /// Elimina definitivamente un allegato di un'email di un supporter, per risparmiare spazio nel database.
-    /// Restituisce se all'email restano altri allegati (escluse le immagini incorporate), per aggiornare l'elenco.
-    /// </summary>
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> DeleteEmailAttachment(int id, CancellationToken cancellationToken)
-    {
-        var emailId = await dbContext.EmailAttachments
-            .Where(a => a.Id == id && a.Email.SupporterId != null)
-            .Select(a => (int?)a.EmailId)
-            .FirstOrDefaultAsync(cancellationToken);
-        if (emailId is null)
-            return NotFound();
-
-        await dbContext.EmailAttachments
-            .Where(a => a.Id == id)
-            .ExecuteDeleteAsync(cancellationToken);
-
-        var hasAttachments = await dbContext.EmailAttachments
-            .AnyAsync(a => a.EmailId == emailId
-                           && (a.ContentId == null || a.Email.HtmlBody == null || !a.Email.HtmlBody.Contains("cid:" + a.ContentId)),
-                cancellationToken);
-        return Ok(new { HasAttachments = hasAttachments });
-    }
-
-    /// <summary>
-    /// Scarica un allegato. Con <paramref name="inline"/> le sole immagini (non SVG, che può contenere script)
-    /// vengono servite per essere mostrate nel corpo dell'email; tutto il resto è sempre un download.
-    /// </summary>
-    [HttpGet]
-    public async Task<IActionResult> EmailAttachment(int id, bool inline, CancellationToken cancellationToken)
-    {
-        var attachment = await dbContext.EmailAttachments
-            .AsNoTracking()
-            .Where(a => a.Id == id && a.Email.SupporterId != null)
-            .Select(a => new { a.FileName, a.ContentType, a.Content })
-            .FirstOrDefaultAsync(cancellationToken);
-        if (attachment is null)
-            return NotFound();
-
-        Response.Headers.XContentTypeOptions = "nosniff";
-        var contentType = string.IsNullOrWhiteSpace(attachment.ContentType) ? "application/octet-stream" : attachment.ContentType;
-        var isSafeImage = contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
-                          && !contentType.Contains("svg", StringComparison.OrdinalIgnoreCase);
-        if (inline && isSafeImage)
-            return File(attachment.Content, contentType);
-        return File(attachment.Content, contentType, attachment.FileName);
     }
 
     /// <summary>
@@ -540,18 +422,23 @@ public partial class ManageSupportersController(
     private static partial Regex NameToken();
 
     /// <summary>
-    /// Torna alla pagina di partenza (ricerca con i filtri e la vista della mappa di prima, oppure calendario
-    /// delle visite), se l'indirizzo di ritorno è valido; altrimenti alla ricerca iniziale.
+    /// Torna alla pagina di partenza (ricerca con i filtri e la vista della mappa di prima, calendario
+    /// delle visite oppure email), se l'indirizzo di ritorno è valido; altrimenti alla ricerca iniziale.
     /// </summary>
     private IActionResult BackToIndex(string? returnUrl) =>
         IsReturnUrl(returnUrl) ? LocalRedirect(returnUrl!) : RedirectToAction(nameof(Index));
 
-    /// <summary>Si torna solo alla ricerca dei supporter o al calendario delle visite.</summary>
+    /// <summary>Si torna solo alla ricerca dei supporter, al calendario delle visite o alle email.</summary>
     private bool IsReturnUrl(string? url)
     {
         if (!Url.IsLocalUrl(url))
             return false;
-        return new[] { Url.Action(nameof(Index)), Url.Action(nameof(VisitsCalendarController.Index), "VisitsCalendar") }
+        return new[]
+            {
+                Url.Action(nameof(Index)),
+                Url.Action(nameof(VisitsCalendarController.Index), "VisitsCalendar"),
+                Url.Action(nameof(EmailsController.Index), "Emails"),
+            }
             .OfType<string>()
             .Any(page => url!.StartsWith(page, StringComparison.OrdinalIgnoreCase)
                          && (url.Length == page.Length || url[page.Length] is '?' or '/' or '#'));

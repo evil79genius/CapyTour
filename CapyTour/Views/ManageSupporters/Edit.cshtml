@@ -23,6 +23,13 @@
 <form asp-action="@(Model.IsNew ? "Create" : "Edit")" asp-route-id="@Model.Id" method="post" id="supporter-edit-form" novalidate>
     <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
     <input asp-for="ReturnUrl" type="hidden" />
+    @if (Model.IsNew && Model.AssignEmailId is not null)
+    {
+        <input asp-for="AssignEmailId" type="hidden" />
+        <div class="alert alert-info" role="status">
+            Al salvataggio il nuovo sostenitore verrà associato alle email della conversazione che non hanno ancora un sostenitore.
+        </div>
+    }
 
     <fieldset class="mb-4">
         <legend class="h5">Anagrafica e contatti</legend>
@@ -221,9 +228,9 @@
         <script src="~/js/email-editor.js" asp-append-version="true"></script>
         <script src="~/js/supporter-emails.js" asp-append-version="true"
                 data-supporter-id="@Model.Id"
-                data-email-url="@Url.Action("Email")"
-                data-read-url="@Url.Action("EmailRead")"
-                data-delete-attachment-url="@Url.Action("DeleteEmailAttachment")"
+                data-email-url="@Url.Action("Email", "Emails")"
+                data-read-url="@Url.Action("EmailRead", "Emails")"
+                data-delete-attachment-url="@Url.Action("DeleteEmailAttachment", "Emails")"
                 data-send-url="@Url.Action("SendMessage")"
                 data-max-attachments-size="@(15 * 1024 * 1024)"></script>
     }

@@ -1,0 +1,103 @@
+@using CapyData.Models
+@model SupporterFilterFieldsModel
+@* Campi di ricerca dei sostenitori, gestiti da supporter-filter.js: stessi criteri della gestione sostenitori. *@
+@{
+    var p = Model.Prefix;
+    var tagIds = Model.TagIds ?? [];
+    var regionIds = Model.RegionIds ?? [];
+    var tagGroups = new[]
+    {
+        (Title: "Disponibilità", Tags: Model.AllTags.Where(t => t.Kind == TagKind.Offer).ToList()),
+        (Title: "Altri tag", Tags: Model.AllTags.Where(t => t.Kind == TagKind.Custom).ToList()),
+    }.Where(g => g.Tags.Count > 0).ToList();
+    // Solo le regioni con almeno un sostenitore (o già scelte).
+    var regions = Model.AllRegions.Where(r => r.SupporterCount > 0 || regionIds.Contains(r.Id)).ToList();
+}
+<div class="js-supporter-filter" data-prefix="@p">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-6">
+            <label for="@p-q" class="form-label">Cerca</label>
+            <input id="@p-q" name="Q" value="@Model.Q" class="form-control js-filter-q" type="search"
+                   placeholder="@Model.SearchPlaceholder" autocomplete="off" />
+        </div>
+        <div class="col-6 col-md-3">
+            <label for="@p-visit-from" class="form-label">Visita dal</label>
+            <input id="@p-visit-from" name="VisitFrom" value="@Model.VisitFrom?.ToString("yyyy-MM-dd")" class="form-control js-filter-visit-from" type="date" />
+        </div>
+        <div class="col-6 col-md-3">
+            <label for="@p-visit-to" class="form-label">Visita al</label>
+            <input id="@p-visit-to" name="VisitTo" value="@Model.VisitTo?.ToString("yyyy-MM-dd")" class="form-control js-filter-visit-to" type="date" />
+        </div>
+    </div>
+    <div class="d-flex flex-wrap gap-3 mt-2">
+        <div class="form-check form-switch">
+            <input id="@p-has-visit" name="HasVisit" value="true" class="form-check-input js-filter-has-visit" type="checkbox" role="switch" checked="@Model.HasVisit" />
+            <label for="@p-has-visit" class="form-check-label">Solo con visita programmata</label>
+        </div>
+        <div class="form-check form-switch">
+            <input id="@p-unlocated" name="Unlocated" value="true" class="form-check-input js-filter-unlocated" type="checkbox" role="switch" checked="@Model.Unlocated" />
+            <label for="@p-unlocated" class="form-check-label">Solo sostenitori senza posizione</label>
+        </div>
+    </div>
+
+    @if (regions.Count > 0)
+    {
+        @* Con "solo senza posizione" il filtro delle regioni è nascosto e ignorato: senza posizione non c'è regione. *@
+        <div class="mt-2 js-region-box" hidden="@Model.Unlocated">
+            <label class="form-label" for="@p-region-toggle">
+                Regione <small class="text-muted">(basta una delle regioni scelte)</small>
+            </label>
+            <div class="dropdown w-100">
+                <button type="button" class="form-select text-start text-truncate w-100" id="@p-region-toggle"
+                        data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                    <span class="js-region-summary">Tutte le regioni</span>
+                </button>
+                <div class="dropdown-menu w-100 p-2 shadow-sm" aria-labelledby="@p-region-toggle"
+                     style="max-height: 360px; overflow-y: auto;">
+                    <div class="d-flex justify-content-between align-items-center px-2 pb-1 mb-1 border-bottom">
+                        <span class="small text-muted">Scegli una o più regioni</span>
+                        <button type="button" class="btn btn-sm btn-link p-0 js-region-clear">Tutte le regioni</button>
+                    </div>
+                    <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-0">
+                        @foreach (var region in regions)
+                        {
+                            var id = p + "-region-" + region.Id;
+                            <div class="col">
+                                <label class="dropdown-item d-flex align-items-center gap-2 rounded" for="@id">
+                                    <input type="checkbox" class="form-check-input m-0 js-region-filter" name="RegionIds" id="@id" value="@region.Id"
+                                           data-name="@region.Name" autocomplete="off" checked="@regionIds.Contains(region.Id)" />
+                                    <span class="flex-grow-1 text-truncate">@region.Name</span>
+                                    <span class="badge text-bg-light">@region.SupporterCount</span>
+                                </label>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (tagGroups.Count > 0)
+    {
+        <fieldset class="mt-2">
+            <legend class="h6 mb-1">
+                Tag
+                <small class="text-muted fw-normal">(nello stesso gruppo basta uno dei tag scelti; tra gruppi diversi devono valere tutti)</small>
+            </legend>
+            @foreach (var group in tagGroups)
+            {
+                <div class="d-flex flex-wrap align-items-center gap-1 mb-1">
+                    <span class="small text-muted me-1">@group.Title:</span>
+                    @foreach (var tag in group.Tags)
+                    {
+                        var id = p + "-tag-" + tag.Id;
+                        <input type="checkbox" class="btn-check js-tag-filter" name="TagIds" id="@id" value="@tag.Id"
+                               data-kind="@tag.Kind.ToString().ToLowerInvariant()" autocomplete="off"
+                               checked="@tagIds.Contains(tag.Id)" />
+                        <label class="btn btn-sm btn-outline-secondary" for="@id">@tag.Name <span class="badge text-bg-light">@tag.SupporterCount</span></label>
+                    }
+                </div>
+            }
+        </fieldset>
+    }
+</div>

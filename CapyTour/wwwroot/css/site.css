@@ -320,3 +320,23 @@ body {
   font-family: inherit;
   font-size: inherit;
 }
+
+/* Email: mittente o destinatari nelle righe dei messaggi di una conversazione. */
+.email-from {
+  flex-shrink: 0;
+  max-width: 40%;
+  color: var(--bs-secondary-color);
+}
+
+#conversation-emails[data-can-send="false"] .email-reply {
+  display: none;
+}
+
+/* Email: elenco delle conversazioni. */
+.conversation-main {
+  min-width: 0;
+}
+
+.conversation-item.email-unread .conversation-correspondents {
+  font-weight: 600;
+}

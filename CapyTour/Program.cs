@@ -126,6 +126,7 @@ public static class Program
         // Ricezione delle email inoltrate dall'Email Worker di Cloudflare (Email Routing).
         builder.Services.AddOptions<InboundEmailOptions>().Bind(builder.Configuration.GetSection(InboundEmailOptions.SectionName));
         builder.Services.AddScoped<InboundEmailService>();
+        builder.Services.AddScoped<EmailConversationService>();
 
         // Invio delle email tramite Cloudflare Email Sending (API REST).
         builder.Services.AddOptions<CloudflareEmailSendingOptions>().Bind(builder.Configuration.GetSection(CloudflareEmailSendingOptions.SectionName));
