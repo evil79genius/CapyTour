@@ -15,11 +15,6 @@ namespace CapyTour.Controllers
             return View();
         }
 
-        public IActionResult Privacy()
-        {
-            return View();
-        }
-
         /// <summary>
         /// Pagina non in bypass su Cloudflare Access: raggiungerla senza essere autenticati avvia il login
         /// di Cloudflare, che al termine riporta qui. L'unico compito è rimandare l'utente alla pagina di partenza.
