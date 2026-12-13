@@ -12,7 +12,7 @@ public static class HerdRoleNames
     public const string Matriarch = "Matriarch";
     public const string ChillGrazer = "ChillGrazer";
 
-    /// <summary>Ruolo di base: utenti anonimi, non riconosciuti o appena registrati.</summary>
+    /// <summary>Ruolo di base: utenti autenticati non riconosciuti o appena registrati.</summary>
     public const string Rover = "Rover";
 
     public static IReadOnlyList<string> All { get; } = [HerdLeader, Matriarch, ChillGrazer, Rover];

@@ -149,7 +149,6 @@ public static class Program
         app.UseRateLimiter();
 
         app.UseAuthentication();
-        app.UseAnonymousRover();
         app.UseAuthorization();
 
         app.MapStaticAssets();
