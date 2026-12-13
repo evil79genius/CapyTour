@@ -1,9 +1,10 @@
 // Form "Sostieni il progetto":
-// - mostra la sezione indirizzo quando si offre vitto e/o alloggio;
+// - valida i campi (obbligatori e formato di email, telefono e URL) con le stesse regole del server;
 // - suggerisce indirizzi mentre si digita (Photon / OpenStreetMap) e li fa scegliere con un clic;
 // - verifica l'indirizzo su OpenStreetMap e mostra il pin in anteprima;
 // - consente di trascinare il pin (entro una distanza massima) aggiornandone la descrizione (reverse-geocoding);
-// - impedisce l'invio finché l'indirizzo non è verificato.
+// - ricava la regione dalla posizione (non è indicabile dall'utente);
+// - abilita l'invio solo quando tutti i requisiti sono soddisfatti, posizione verificata compresa.
 (function () {
     'use strict';
 
@@ -17,21 +18,24 @@
     const SUGGEST_DELAY_MS = 300;
 
     const form = document.getElementById('supporter-form');
-    const addressSection = document.getElementById('address-section');
     const addressInput = document.getElementById('Address');
     const suggestionList = document.getElementById('address-suggestions');
     const pinLatInput = document.getElementById('PinLatitude');
     const pinLonInput = document.getElementById('PinLongitude');
     const osmTypeInput = document.getElementById('OsmType');
     const osmIdInput = document.getElementById('OsmId');
-    const regionInput = document.getElementById('RegionId');
+    const nameInput = document.getElementById('Name');
+    const emailInput = document.getElementById('Email');
+    const phoneInput = document.getElementById('Phone');
+    const urlInput = document.getElementById('Url');
+    const otherOfferInput = document.getElementById('OtherOffer');
     const geocodeButton = document.getElementById('geocode-button');
     const submitButton = document.getElementById('submit-button');
     const submitHint = document.getElementById('submit-hint');
     const statusBox = document.getElementById('geocode-status');
     const mapBox = document.getElementById('map');
     const mapHint = document.getElementById('map-hint');
-    const needsAddress = Array.from(document.querySelectorAll('.js-needs-address'));
+    const offerChecks = Array.from(document.querySelectorAll('.js-offer'));
     const antiforgeryToken = form.querySelector('input[name="__RequestVerificationToken"]').value;
 
     let map = null;
@@ -41,30 +45,120 @@
     let verifiedAddress = null; // testo dell'indirizzo verificato
     let lastValidPin = null;    // ultima posizione valida del pin
     let reverseSeq = 0;         // per ignorare risposte di reverse-geocoding superate
+    let reversePending = false; // reverse-geocoding in corso: la regione del pin non è ancora nota
+    let originRegion = null;    // regione dell'indirizzo verificato { id, name }
+    let region = null;          // regione della posizione del pin { id, name }
+    const touched = new Set();  // campi/gruppi già toccati dall'utente, di cui mostrare gli errori
 
-    // ---------------------------------------------------------------- stato del modulo
+    // ---------------------------------------------------------------- validazione
+    // Stesse regole di SupporterViewModel (lato server).
 
-    function addressRequired() {
-        return needsAddress.some(cb => cb.checked);
+    const EMAIL_RE = /^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$/;
+    const PHONE_RE = /^\+?[0-9 ]*[0-9][0-9 ]*$/;
+    const URL_RE = /^https?:\/\/[^\s/?#]+\S*$/i;
+
+    function isValidUrl(value) {
+        if (!URL_RE.test(value)) {
+            return false;
+        }
+        try {
+            const url = new URL(value);
+            return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname !== '';
+        } catch {
+            return false;
+        }
     }
+
+    const val = input => input.value.trim();
 
     function isVerified() {
         return verifiedAddress !== null && addressInput.value.trim() === verifiedAddress;
     }
 
-    function updateSubmitState() {
-        const blocked = addressRequired() && !isVerified();
-        submitButton.disabled = blocked;
-        submitHint.hidden = !blocked;
+    // Errori correnti, per campo o gruppo (chiavi = attributo data-valmsg-for dei messaggi).
+    function collectErrors() {
+        const errors = {};
+        if (!val(nameInput)) {
+            errors.Name = 'Il nome è obbligatorio.';
+        } else if (val(nameInput).length > 100) {
+            errors.Name = 'Il nome non può superare 100 caratteri.';
+        }
+
+        if (val(emailInput) && !EMAIL_RE.test(val(emailInput))) {
+            errors.Email = 'Indirizzo email non valido.';
+        } else if (val(emailInput).length > 256) {
+            errors.Email = "L'email non può superare 256 caratteri.";
+        }
+
+        if (val(phoneInput) && !PHONE_RE.test(val(phoneInput))) {
+            errors.Phone = "Il telefono può contenere solo cifre e spazi, con un + facoltativo all'inizio.";
+        } else if (val(phoneInput).length > 50) {
+            errors.Phone = 'Il telefono non può superare 50 caratteri.';
+        }
+
+        if (val(urlInput) && !isValidUrl(val(urlInput))) {
+            errors.Url = 'Indica un indirizzo http:// o https:// valido.';
+        } else if (val(urlInput).length > 500) {
+            errors.Url = "L'URL non può superare 500 caratteri.";
+        }
+
+        if (!val(emailInput) && !val(phoneInput)) {
+            errors.Contacts = 'Indica almeno un contatto tra email e telefono.';
+        }
+
+        if (val(otherOfferInput).length > 2000) {
+            errors.OtherOffer = 'Il testo non può superare 2000 caratteri.';
+        }
+        if (!offerChecks.some(cb => cb.checked) && !val(otherOfferInput)) {
+            errors.Offers = 'Indica almeno una forma di supporto: vitto, alloggio o altro.';
+        }
+
+        if (!isVerified()) {
+            errors.Address = val(addressInput)
+                ? "Verifica l'indirizzo sulla mappa."
+                : "Indica l'indirizzo e verificalo sulla mappa.";
+        } else if (reversePending) {
+            errors.Address = 'Ricerca della regione della posizione in corso…';
+        } else if (!region) {
+            errors.Address = 'La posizione indicata non si trova in una regione italiana.';
+        }
+        return errors;
     }
 
-    function updateAddressVisibility() {
-        addressSection.hidden = !addressRequired();
-        if (!addressSection.hidden && map) {
-            map.invalidateSize();
+    const fieldInputs = { Name: nameInput, Email: emailInput, Phone: phoneInput, Url: urlInput, OtherOffer: otherOfferInput };
+
+    function showErrors(errors) {
+        // L'indirizzo ha il proprio riquadro di stato: qui si gestiscono gli altri messaggi.
+        for (const key of ['Name', 'Email', 'Phone', 'Url', 'OtherOffer', 'Contacts', 'Offers']) {
+            const box = form.querySelector(`[data-valmsg-for="${key}"]`);
+            const message = touched.has(key) ? errors[key] : undefined;
+            if (box) {
+                box.textContent = message || '';
+                box.classList.toggle('field-validation-error', !!message);
+                box.classList.toggle('field-validation-valid', !message);
+            }
+            const input = fieldInputs[key];
+            if (input) {
+                input.classList.toggle('is-invalid', !!message);
+            }
         }
-        updateSubmitState();
     }
+
+    function updateSubmitState() {
+        const errors = collectErrors();
+        showErrors(errors);
+        const messages = Object.values(errors);
+        submitButton.disabled = messages.length > 0;
+        submitHint.hidden = messages.length === 0;
+        submitHint.textContent = messages.length ? 'Per inviare: ' + messages.join(' ') : '';
+        return messages.length === 0;
+    }
+
+    function setRegion(value) {
+        region = value && value.id ? value : null;
+    }
+
+    const regionOf = data => data && data.regionId ? { id: data.regionId, name: data.regionName } : null;
 
     function setStatus(text, kind) {
         statusBox.textContent = text;
@@ -83,6 +177,9 @@
         originLabel = null;
         lastValidPin = null;
         reverseSeq++;
+        reversePending = false;
+        originRegion = null;
+        setRegion(null);
         pinLatInput.value = '';
         pinLonInput.value = '';
         osmTypeInput.value = '';
@@ -128,19 +225,18 @@
         mapHint.hidden = true;
     }
 
-    // Propone la regione in cui si trova l'indirizzo (o il pin); l'utente può comunque cambiarla.
-    function setRegion(regionId) {
-        if (regionId && regionInput.querySelector(`option[value="${regionId}"]`))
-            regionInput.value = String(regionId);
-    }
-
     async function reverseGeocode(position) {
         const seq = ++reverseSeq;
         const distance = Math.round(origin.distanceTo(position));
         if (distance < 1) {
+            reversePending = false;
+            setRegion(originRegion);
             describePin(originLabel);
+            updateSubmitState();
             return;
         }
+        reversePending = true;
+        updateSubmitState();
         setStatus('Ricerca della descrizione della nuova posizione…');
         try {
             const params = new URLSearchParams({ lat: position.lat.toFixed(7), lon: position.lng.toFixed(7) });
@@ -149,17 +245,27 @@
             if (seq !== reverseSeq) {
                 return; // nel frattempo il pin è stato spostato di nuovo
             }
+            // Come sul server: senza risposta valida si usa la regione dell'indirizzo verificato.
             if (response.ok) {
-                setRegion(data.regionId);
+                setRegion(regionOf(data));
                 describePin(`${data.displayName} (${distance} m dall'indirizzo indicato)`);
+                if (!region) {
+                    setStatus('La posizione indicata non si trova in una regione italiana.', 'error');
+                }
             } else {
+                setRegion(originRegion);
                 setStatus(`Posizione precisata manualmente (${distance} m dall'indirizzo indicato). `
                     + (data.error || 'Descrizione non disponibile.'), 'ok');
             }
         } catch {
             if (seq === reverseSeq) {
+                setRegion(originRegion);
                 setStatus(`Posizione precisata manualmente (${distance} m dall'indirizzo indicato).`, 'ok');
             }
+        }
+        if (seq === reverseSeq) {
+            reversePending = false;
+            updateSubmitState();
         }
     }
 
@@ -219,14 +325,19 @@
             originLabel = data.displayName;
             osmTypeInput.value = data.osmType;
             osmIdInput.value = data.osmId;
-            setRegion(data.regionId);
+            originRegion = regionOf(data);
+            setRegion(originRegion);
 
             const pin = keepPin && origin.distanceTo(keepPin) <= maxPinOffset ? keepPin : origin;
             setPin(pin);
             showPin(pin);
             if (pin === origin) {
                 reverseSeq++;
+                reversePending = false;
                 describePin(originLabel);
+                if (!originRegion) {
+                    setStatus('La posizione indicata non si trova in una regione italiana.', 'error');
+                }
             } else {
                 reverseGeocode(pin);
             }
@@ -346,11 +457,27 @@
 
     // ---------------------------------------------------------------- eventi
 
-    needsAddress.forEach(cb => cb.addEventListener('change', updateAddressVisibility));
+    // Errori di un campo mostrati dopo che l'utente l'ha lasciato (o dopo un errore del server);
+    // da quel momento si aggiornano durante la digitazione.
+    for (const [key, input] of Object.entries(fieldInputs)) {
+        input.addEventListener('input', updateSubmitState);
+        input.addEventListener('blur', () => {
+            touched.add(key);
+            if (key === 'Email' || key === 'Phone') touched.add('Contacts');
+            if (key === 'OtherOffer') touched.add('Offers');
+            updateSubmitState();
+        });
+    }
+    offerChecks.forEach(cb => cb.addEventListener('change', () => {
+        touched.add('Offers');
+        updateSubmitState();
+    }));
 
     geocodeButton.addEventListener('click', () => verify());
 
     addressInput.addEventListener('input', () => {
+        const serverMessage = form.querySelector('[data-valmsg-for="Address"]');
+        if (serverMessage) serverMessage.textContent = '';
         if (verifiedAddress !== null && !isVerified()) {
             invalidate("L'indirizzo è cambiato: verificalo di nuovo sulla mappa o scegli un suggerimento.");
         }
@@ -392,12 +519,11 @@
 
     addressInput.addEventListener('blur', () => closeSuggestions());
 
-    // Difesa aggiuntiva: niente invio se serve un indirizzo non ancora verificato.
+    // Difesa aggiuntiva (es. invio con Invio da un campo): niente invio se un requisito non è soddisfatto.
     form.addEventListener('submit', e => {
-        if (addressRequired() && !isVerified()) {
+        Object.keys(fieldInputs).concat(['Contacts', 'Offers']).forEach(key => touched.add(key));
+        if (!updateSubmitState()) {
             e.preventDefault();
-            setStatus('Verifica l\'indirizzo sulla mappa prima di inviare il modulo.', 'error');
-            addressInput.focus();
         }
     });
 
@@ -407,9 +533,16 @@
     const savedLat = parseFloat(pinLatInput.value);
     const savedLon = parseFloat(pinLonInput.value);
     const savedQuery = { osmType: osmTypeInput.value, osmId: osmIdInput.value };
+    // Al ricaricamento dopo un errore del server si mostrano subito gli errori dei campi compilati.
+    if (form.querySelector('.field-validation-error, .validation-summary-errors')) {
+        for (const [key, input] of Object.entries(fieldInputs)) {
+            if (val(input)) touched.add(key);
+        }
+        touched.add('Contacts');
+        touched.add('Offers');
+    }
     invalidate();
-    updateAddressVisibility();
-    if (addressRequired() && addressInput.value.trim()) {
+    if (addressInput.value.trim()) {
         verify(savedQuery, Number.isFinite(savedLat) && Number.isFinite(savedLon) ? L.latLng(savedLat, savedLon) : null);
     }
 })();

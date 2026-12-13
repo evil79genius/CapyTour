@@ -46,63 +46,64 @@ public class SupportersController(
         if (!ModelState.IsValid)
             return CreateView(model);
 
-        GeocodingResult? location = null;
-        GeocodingResult? pinPlace = null;
-        string? pinDescription = null;
-        double pinLatitude = 0, pinLongitude = 0;
-        if (model.RequiresAddress)
+        // Validazione su OpenStreetMap al momento dell'inserimento: il server verifica di nuovo l'indirizzo
+        // (per id OSM se scelto dai suggerimenti o già verificato, altrimenti per testo).
+        // La presenza del pin (PinLatitude/PinLongitude) è già garantita dalla validazione del modello.
+        GeocodingResult? location;
+        try
         {
-            // Validazione su OpenStreetMap al momento dell'inserimento: il server verifica di nuovo l'indirizzo
-            // (per id OSM se scelto dai suggerimenti o già verificato, altrimenti per testo).
-            // La presenza del pin (PinLatitude/PinLongitude) è già garantita dalla validazione del modello.
+            location = await ResolveAsync(model.Address, model.OsmType, model.OsmId, cancellationToken);
+        }
+        catch (GeocodingUnavailableException)
+        {
+            ModelState.AddModelError(nameof(model.Address),
+                "Non è stato possibile verificare l'indirizzo in questo momento. Riprova tra poco.");
+            return CreateView(model);
+        }
+
+        if (location is null)
+        {
+            ModelState.AddModelError(nameof(model.Address),
+                "Indirizzo non trovato su OpenStreetMap. Controlla e riprova.");
+            model.OsmType = null;
+            model.OsmId = null;
+            return CreateView(model);
+        }
+
+        // Il pin può essere trascinato, ma solo nei dintorni del punto trovato per l'indirizzo.
+        model.TryGetPin(out var pinLatitude, out var pinLongitude);
+        var maxOffset = nominatimOptions.Value.MaxPinOffsetMeters;
+        var offset = GeoDistance.Meters(location.Latitude, location.Longitude, pinLatitude, pinLongitude);
+        if (offset > maxOffset)
+        {
+            ModelState.AddModelError(nameof(model.Address),
+                $"Il pin è troppo lontano dall'indirizzo indicato (massimo {maxOffset} m). Verifica di nuovo l'indirizzo.");
+            model.PinLatitude = null;
+            model.PinLongitude = null;
+            return CreateView(model);
+        }
+
+        // Se il pin è stato spostato, descrizione e regione salvate sono quelle della nuova posizione.
+        var pinPlace = location;
+        if (offset > PinMovedThresholdMeters)
+        {
             try
             {
-                location = await ResolveAsync(model.Address, model.OsmType, model.OsmId, cancellationToken);
+                pinPlace = await geocoder.ReverseAsync(pinLatitude, pinLongitude, cancellationToken) ?? location;
             }
             catch (GeocodingUnavailableException)
             {
-                ModelState.AddModelError(nameof(model.Address),
-                    "Non è stato possibile verificare l'indirizzo in questo momento. Riprova tra poco.");
-                return CreateView(model);
+                // La posizione è comunque valida: si conservano descrizione e regione dell'indirizzo verificato.
             }
+        }
 
-            if (location is null)
-            {
-                ModelState.AddModelError(nameof(model.Address),
-                    "Indirizzo non trovato su OpenStreetMap. Controlla e riprova.");
-                model.OsmType = null;
-                model.OsmId = null;
-                return CreateView(model);
-            }
-
-            // Il pin può essere trascinato, ma solo nei dintorni del punto trovato per l'indirizzo.
-            model.TryGetPin(out pinLatitude, out pinLongitude);
-            var maxOffset = nominatimOptions.Value.MaxPinOffsetMeters;
-            var offset = GeoDistance.Meters(location.Latitude, location.Longitude, pinLatitude, pinLongitude);
-            if (offset > maxOffset)
-            {
-                ModelState.AddModelError(nameof(model.Address),
-                    $"Il pin è troppo lontano dall'indirizzo indicato (massimo {maxOffset} m). Verifica di nuovo l'indirizzo.");
-                model.PinLatitude = null;
-                model.PinLongitude = null;
-                return CreateView(model);
-            }
-
-            // Se il pin è stato spostato, la descrizione salvata è quella della nuova posizione.
-            pinDescription = location.DisplayName;
-            if (offset > PinMovedThresholdMeters)
-            {
-                try
-                {
-                    pinPlace = await geocoder.ReverseAsync(pinLatitude, pinLongitude, cancellationToken);
-                    if (pinPlace is not null)
-                        pinDescription = pinPlace.DisplayName;
-                }
-                catch (GeocodingUnavailableException)
-                {
-                    // La posizione è comunque valida: si conserva la descrizione dell'indirizzo verificato.
-                }
-            }
+        // La regione non è scelta dall'utente: si ricava dalla posizione.
+        var region = ItalianRegions.Find(pinPlace.RegionCode, pinPlace.State);
+        if (region is null)
+        {
+            ModelState.AddModelError(nameof(model.Address),
+                "La posizione indicata non si trova in una regione italiana.");
+            return CreateView(model);
         }
 
         var supporter = new Supporter
@@ -110,18 +111,17 @@ public class SupportersController(
             Name = model.Name!.Trim(),
             Email = Clean(model.Email),
             Phone = Clean(model.Phone),
-            DeltaChat = Clean(model.DeltaChat),
+            Url = Clean(model.Url),
             OtherOffer = Clean(model.OtherOffer),
-            Address = location is null ? null : Clean(model.Address),
-            ResolvedAddress = pinDescription,
-            GeocodedLatitude = location?.Latitude,
-            GeocodedLongitude = location?.Longitude,
-            Latitude = location is null ? null : pinLatitude,
-            Longitude = location is null ? null : pinLongitude,
-            OsmType = location?.OsmType,
-            OsmId = location?.OsmId,
-            // Scelta dall'utente: il modulo propone quella dell'indirizzo verificato, ma può essere cambiata.
-            RegionId = model.RegionId!.Value,
+            Address = Clean(model.Address),
+            ResolvedAddress = pinPlace.DisplayName,
+            GeocodedLatitude = location.Latitude,
+            GeocodedLongitude = location.Longitude,
+            Latitude = pinLatitude,
+            Longitude = pinLongitude,
+            OsmType = location.OsmType,
+            OsmId = location.OsmId,
+            RegionId = region.Id,
             CreatedAt = DateTimeOffset.UtcNow,
         };
 
@@ -200,6 +200,7 @@ public class SupportersController(
                 osmType = result.OsmType,
                 osmId = result.OsmId,
                 regionId = ItalianRegions.Find(result.RegionCode, result.State)?.Id,
+                regionName = ItalianRegions.Find(result.RegionCode, result.State)?.Name,
             });
         }
         catch (GeocodingUnavailableException)
@@ -232,6 +233,7 @@ public class SupportersController(
             {
                 displayName = result.DisplayName,
                 regionId = ItalianRegions.Find(result.RegionCode, result.State)?.Id,
+                regionName = ItalianRegions.Find(result.RegionCode, result.State)?.Name,
             });
         }
         catch (GeocodingUnavailableException)

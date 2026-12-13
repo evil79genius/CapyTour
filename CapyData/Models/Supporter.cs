@@ -12,16 +12,17 @@ public class Supporter
 
     public required string Name { get; set; }
 
-    // Contatti: almeno uno deve essere valorizzato.
+    // Contatti: almeno uno tra email e telefono deve essere valorizzato; Url (http/https) è facoltativo.
     public string? Email { get; set; }
     public string? Phone { get; set; }
-    public string? DeltaChat { get; set; }
+    public string? Url { get; set; }
 
     // Disponibilità: non esclusive, almeno una deve essere valorizzata.
     // Vitto e alloggio sono rappresentati dai tag predefiniti (TagCodes.Food, TagCodes.Lodging).
     public string? OtherOffer { get; set; }
 
-    // Indirizzo (obbligatorio se si offre vitto e/o alloggio), geolocalizzato su OpenStreetMap.
+    // Indirizzo geolocalizzato su OpenStreetMap: obbligatorio nel modulo pubblico
+    // (i supporter inseriti in precedenza possono non averlo).
     public string? Address { get; set; }
     public string? ResolvedAddress { get; set; }
 
@@ -43,7 +44,7 @@ public class Supporter
     /// </summary>
     public DateOnly? PlannedVisitOn { get; set; }
 
-    /// <summary>Regione (obbligatoria).</summary>
+    /// <summary>Regione (obbligatoria). Nel modulo pubblico è ricavata dalla posizione.</summary>
     public int RegionId { get; set; }
     public Region Region { get; set; } = null!;
 

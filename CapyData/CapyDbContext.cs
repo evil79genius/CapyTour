@@ -27,7 +27,7 @@ public class CapyDbContext : IdentityDbContext<Capybara, HerdRole, int>
             entity.Property(s => s.Name).HasMaxLength(100).IsRequired();
             entity.Property(s => s.Email).HasMaxLength(256);
             entity.Property(s => s.Phone).HasMaxLength(50);
-            entity.Property(s => s.DeltaChat).HasMaxLength(500);
+            entity.Property(s => s.Url).HasMaxLength(500);
             entity.Property(s => s.OtherOffer).HasMaxLength(2000);
             entity.Property(s => s.Address).HasMaxLength(500);
             entity.Property(s => s.ResolvedAddress).HasMaxLength(1000);

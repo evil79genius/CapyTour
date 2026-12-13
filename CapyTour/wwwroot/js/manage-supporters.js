@@ -86,6 +86,17 @@
         return a;
     }
 
+    // Collegamento solo per URL http/https; altri valori (es. dati inseriti prima della validazione) come testo.
+    function urlNode(value) {
+        if (/^https?:\/\//i.test(value)) {
+            const a = link(value, value);
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            return a;
+        }
+        return document.createTextNode(value);
+    }
+
     // Minuscole e senza accenti, per una ricerca tollerante.
     function simplify(value) {
         return String(value || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -144,7 +155,7 @@
 
         if (s.email) row('Email', link('mailto:' + s.email, s.email));
         if (s.phone) row('Telefono', link('tel:' + s.phone, s.phone));
-        if (s.deltaChat) row('Delta Chat', s.deltaChat);
+        if (s.url) row('URL', urlNode(s.url));
         const offers = tagNames(s, 'offer').map(name => name.toLowerCase());
         if (offers.length) row('Offre', offers.join(', '));
         if (s.otherOffer) row('Altro', s.otherOffer);
@@ -285,7 +296,7 @@
         const contacts = el('td', 'text-break small');
         if (s.email) contacts.append(wrap(link('mailto:' + s.email, s.email)));
         if (s.phone) contacts.append(wrap(link('tel:' + s.phone, s.phone)));
-        if (s.deltaChat) contacts.append(el('div', null, 'Delta Chat: ' + s.deltaChat));
+        if (s.url) contacts.append(wrap(urlNode(s.url)));
         tr.append(contacts);
 
         tr.append(el('td', 'text-break small', s.otherOffer));
@@ -501,7 +512,7 @@
                             .bindPopup(() => supporterCard(s), { maxWidth: 320 })
                         : null,
                     search: simplify([
-                        s.name, s.email, s.phone, s.deltaChat, s.otherOffer, s.address, s.resolvedAddress,
+                        s.name, s.email, s.phone, s.url, s.otherOffer, s.address, s.resolvedAddress,
                         regionName(s), ...tagNames(s)
                     ].filter(Boolean).join(' ')),
                 };

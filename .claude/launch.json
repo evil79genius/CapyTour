@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "CapyTour",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "CapyTour", "--no-launch-profile", "--", "--environment=Development", "--urls=http://localhost:5199"],
+      "port": 5199
+    }
+  ]
+}

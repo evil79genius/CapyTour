@@ -22,19 +22,11 @@
                 <input asp-for="Name" class="form-control" autocomplete="name" />
                 <span asp-validation-for="Name" class="text-danger"></span>
             </div>
-            <div class="col-md-4">
-                <label asp-for="RegionId" class="form-label">Regione *</label>
-                <select asp-for="RegionId" class="form-select"
-                        asp-items="@(new SelectList(CapyData.Models.ItalianRegions.All, "Id", "Name"))">
-                    <option value="">Scegli…</option>
-                </select>
-                <span asp-validation-for="RegionId" class="text-danger"></span>
-            </div>
         </div>
     </fieldset>
 
     <fieldset class="mb-4">
-        <legend class="h5">Come contattarti <small class="text-muted fs-6">(almeno uno)</small></legend>
+        <legend class="h5">Come contattarti <small class="text-muted fs-6">(almeno uno tra email e telefono)</small></legend>
         <div class="row g-3">
             <div class="col-md-4">
                 <label asp-for="Email" class="form-label"></label>
@@ -43,13 +35,13 @@
             </div>
             <div class="col-md-4">
                 <label asp-for="Phone" class="form-label"></label>
-                <input asp-for="Phone" class="form-control" type="tel" autocomplete="tel" />
+                <input asp-for="Phone" class="form-control" type="tel" autocomplete="tel" placeholder="+39 333 1234567" />
                 <span asp-validation-for="Phone" class="text-danger"></span>
             </div>
             <div class="col-md-4">
-                <label asp-for="DeltaChat" class="form-label"></label>
-                <input asp-for="DeltaChat" class="form-control" />
-                <span asp-validation-for="DeltaChat" class="text-danger"></span>
+                <label asp-for="Url" class="form-label"></label>
+                <input asp-for="Url" class="form-control" type="url" autocomplete="url" />
+                <span asp-validation-for="Url" class="text-danger"></span>
             </div>
         </div>
         @Html.ValidationMessage(SupporterViewModel.ContactsKey, new { @class = "text-danger d-block mt-2" })
@@ -58,11 +50,11 @@
     <fieldset class="mb-4">
         <legend class="h5">Cosa puoi offrire <small class="text-muted fs-6">(almeno una scelta)</small></legend>
         <div class="form-check">
-            <input asp-for="OffersFood" class="form-check-input js-needs-address" />
+            <input asp-for="OffersFood" class="form-check-input js-offer" />
             <label asp-for="OffersFood" class="form-check-label"></label>
         </div>
         <div class="form-check mb-3">
-            <input asp-for="OffersLodging" class="form-check-input js-needs-address" />
+            <input asp-for="OffersLodging" class="form-check-input js-offer" />
             <label asp-for="OffersLodging" class="form-check-label"></label>
         </div>
         <div class="mb-3">
@@ -74,9 +66,9 @@
         @Html.ValidationMessage(SupporterViewModel.OffersKey, new { @class = "text-danger d-block" })
     </fieldset>
 
-    <fieldset class="mb-4" id="address-section" hidden="@(!Model.RequiresAddress)">
+    <fieldset class="mb-4" id="address-section">
         <legend class="h5">Dove</legend>
-        <p class="text-muted small mb-2">Necessario per vitto e alloggio. L'indirizzo viene verificato su OpenStreetMap.</p>
+        <p class="text-muted small mb-2">L'indirizzo viene verificato su OpenStreetMap.</p>
         <label asp-for="Address" class="form-label">Indirizzo *</label>
         <div class="position-relative">
             <div class="input-group">
@@ -105,7 +97,7 @@
     </fieldset>
 
     <button type="submit" class="btn btn-primary" id="submit-button">Invia disponibilità</button>
-    <span id="submit-hint" class="small text-muted ms-2" hidden>Verifica l'indirizzo sulla mappa per poter inviare.</span>
+    <div id="submit-hint" class="small text-muted mt-2" aria-live="polite" hidden></div>
 </form>
 
 @section Scripts {

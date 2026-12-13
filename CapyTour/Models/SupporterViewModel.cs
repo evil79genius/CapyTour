@@ -1,10 +1,12 @@
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace CapyTour.Models;
 
-public class SupporterViewModel : IValidatableObject
+public partial class SupporterViewModel : IValidatableObject
 {
     /// <summary>Chiave ModelState per gli errori sul gruppo dei contatti.</summary>
     public const string ContactsKey = "Contacts";
@@ -17,19 +19,17 @@ public class SupporterViewModel : IValidatableObject
     [Display(Name = "Nome")]
     public string? Name { get; set; }
 
-    [EmailAddress(ErrorMessage = "Indirizzo email non valido.")]
-    [StringLength(256)]
+    [StringLength(256, ErrorMessage = "L'email non può superare {1} caratteri.")]
     [Display(Name = "Email")]
     public string? Email { get; set; }
 
-    [Phone(ErrorMessage = "Numero di telefono non valido.")]
-    [StringLength(50)]
+    [StringLength(50, ErrorMessage = "Il telefono non può superare {1} caratteri.")]
     [Display(Name = "Telefono")]
     public string? Phone { get; set; }
 
-    [StringLength(500)]
-    [Display(Name = "Delta Chat", Prompt = "indirizzo o link di invito")]
-    public string? DeltaChat { get; set; }
+    [StringLength(500, ErrorMessage = "L'URL non può superare {1} caratteri.")]
+    [Display(Name = "URL", Prompt = "https://…")]
+    public string? Url { get; set; }
 
     [Display(Name = "Offro vitto")]
     public bool OffersFood { get; set; }
@@ -41,11 +41,9 @@ public class SupporterViewModel : IValidatableObject
     [Display(Name = "Altro")]
     public string? OtherOffer { get; set; }
 
-    /// <summary>Regione (obbligatoria); se si verifica un indirizzo viene proposta quella trovata da OpenStreetMap.</summary>
-    [Required(ErrorMessage = "Scegli la regione.")]
-    [Display(Name = "Regione")]
-    public int? RegionId { get; set; }
+    // La regione non è indicata dall'utente: il server la ricava dalla posizione verificata.
 
+    [Required(ErrorMessage = "La posizione è obbligatoria.")]
     [StringLength(500)]
     [Display(Name = "Indirizzo")]
     public string? Address { get; set; }
@@ -70,8 +68,6 @@ public class SupporterViewModel : IValidatableObject
 
     public long? OsmId { get; set; }
 
-    public bool RequiresAddress => OffersFood || OffersLodging;
-
     public bool TryGetPin(out double latitude, out double longitude)
     {
         longitude = 0;
@@ -81,12 +77,51 @@ public class SupporterViewModel : IValidatableObject
             && longitude is >= -180 and <= 180;
     }
 
+    // Le stesse regole sono replicate in wwwroot/js/supporters.js.
+
+    /// <summary>Email ben formata: parte locale, "@", dominio con almeno un punto; niente spazi.</summary>
+    [GeneratedRegex(@"^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$")]
+    private static partial Regex EmailRegex();
+
+    /// <summary>Telefono: solo cifre e spazi, con un "+" facoltativo all'inizio.</summary>
+    [GeneratedRegex(@"^\+?[0-9 ]*[0-9][0-9 ]*$")]
+    private static partial Regex PhoneRegex();
+
+    public static bool IsValidEmail(string? value) => value is not null && EmailRegex().IsMatch(value.Trim());
+
+    public static bool IsValidPhone(string? value) => value is not null && PhoneRegex().IsMatch(value.Trim());
+
+    /// <summary>URL: "http://" o "https://" seguito da almeno un carattere, senza spazi.</summary>
+    [GeneratedRegex(@"^https?://[^\s/?#]+\S*$", RegexOptions.IgnoreCase)]
+    private static partial Regex UrlRegex();
+
+    public static bool IsValidUrl(string? value) =>
+        value is not null
+        && UrlRegex().IsMatch(value.Trim())
+        && Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri)
+        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+        && !string.IsNullOrEmpty(uri.Host)
+        && Uri.IsWellFormedUriString(uri.AbsoluteUri, UriKind.Absolute);
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (string.IsNullOrWhiteSpace(Email) && string.IsNullOrWhiteSpace(Phone) && string.IsNullOrWhiteSpace(DeltaChat))
+        if (!string.IsNullOrWhiteSpace(Email) && !IsValidEmail(Email))
+            yield return new ValidationResult("Indirizzo email non valido.", [nameof(Email)]);
+
+        if (!string.IsNullOrWhiteSpace(Phone) && !IsValidPhone(Phone))
         {
             yield return new ValidationResult(
-                "Indica almeno un contatto tra email, telefono e Delta Chat.",
+                "Il telefono può contenere solo cifre e spazi, con un + facoltativo all'inizio.",
+                [nameof(Phone)]);
+        }
+
+        if (!string.IsNullOrWhiteSpace(Url) && !IsValidUrl(Url))
+            yield return new ValidationResult("Indica un indirizzo http:// o https:// valido.", [nameof(Url)]);
+
+        if (string.IsNullOrWhiteSpace(Email) && string.IsNullOrWhiteSpace(Phone))
+        {
+            yield return new ValidationResult(
+                "Indica almeno un contatto tra email e telefono.",
                 [ContactsKey]);
         }
 
@@ -97,16 +132,7 @@ public class SupporterViewModel : IValidatableObject
                 [OffersKey]);
         }
 
-        if (RegionId is { } regionId && !CapyData.Models.ItalianRegions.Exists(regionId))
-            yield return new ValidationResult("Regione non valida.", [nameof(RegionId)]);
-
-        if (RequiresAddress && string.IsNullOrWhiteSpace(Address))
-        {
-            yield return new ValidationResult(
-                "Se offri vitto o alloggio devi indicare un indirizzo.",
-                [nameof(Address)]);
-        }
-        else if (RequiresAddress && !TryGetPin(out _, out _))
+        if (!string.IsNullOrWhiteSpace(Address) && !TryGetPin(out _, out _))
         {
             yield return new ValidationResult(
                 "Verifica l'indirizzo sulla mappa prima di inviare il modulo.",

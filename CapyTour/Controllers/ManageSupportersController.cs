@@ -55,7 +55,7 @@ public class ManageSupportersController(CapyDbContext dbContext) : Controller
                 s.Name,
                 s.Email,
                 s.Phone,
-                s.DeltaChat,
+                s.Url,
                 s.OtherOffer,
                 s.Address,
                 s.ResolvedAddress,
@@ -116,7 +116,7 @@ public class ManageSupportersController(CapyDbContext dbContext) : Controller
             Name = supporter.Name,
             Email = supporter.Email,
             Phone = supporter.Phone,
-            DeltaChat = supporter.DeltaChat,
+            Url = supporter.Url,
             OtherOffer = supporter.OtherOffer,
             PlannedVisitOn = supporter.PlannedVisitOn,
             RegionId = supporter.RegionId,
@@ -212,7 +212,7 @@ public class ManageSupportersController(CapyDbContext dbContext) : Controller
         supporter.Name = model.Name!.Trim();
         supporter.Email = Clean(model.Email);
         supporter.Phone = Clean(model.Phone);
-        supporter.DeltaChat = Clean(model.DeltaChat);
+        supporter.Url = Clean(model.Url);
         supporter.OtherOffer = Clean(model.OtherOffer);
         supporter.PlannedVisitOn = model.PlannedVisitOn;
         supporter.RegionId = model.RegionId!.Value;

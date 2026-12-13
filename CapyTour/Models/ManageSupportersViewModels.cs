@@ -20,7 +20,7 @@ public record ManagedSupporterItem(
     string Name,
     string? Email,
     string? Phone,
-    string? DeltaChat,
+    string? Url,
     string? OtherOffer,
     string? Address,
     string? ResolvedAddress,
@@ -99,8 +99,8 @@ public class SupporterEditViewModel : IValidatableObject
     public string? Phone { get; set; }
 
     [StringLength(500)]
-    [Display(Name = "Delta Chat")]
-    public string? DeltaChat { get; set; }
+    [Display(Name = "URL")]
+    public string? Url { get; set; }
 
     [StringLength(2000, ErrorMessage = "Il testo non può superare {1} caratteri.")]
     [Display(Name = "Altro che offre")]
