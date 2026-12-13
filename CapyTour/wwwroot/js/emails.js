@@ -1,5 +1,5 @@
 // Email: elenco delle conversazioni, dalla più recente (data del messaggio più recente), filtrato nel browser.
-// - L'interruttore "Solo email senza sostenitore" (attivo all'inizio) mostra le conversazioni con email da
+// - L'interruttore "Email senza sostenitore" (attivo all'inizio) mostra le conversazioni con email da
 //   associare; disattivandolo compaiono gli altri filtri, gli stessi della gestione sostenitori, che valgono
 //   per i sostenitori associati alla conversazione (ne basta uno), più quello delle email non lette.
 // - Filtri e pagina sono riportati nell'indirizzo, così tornando da una conversazione si ritrova la stessa ricerca.

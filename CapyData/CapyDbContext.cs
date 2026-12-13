@@ -61,6 +61,10 @@ public class CapyDbContext : IdentityDbContext<Capybara, HerdRole, int>
             // Al più una visita per giorno per ciascun supporter.
             entity.HasIndex(v => new { v.SupporterId, v.Date }).IsUnique();
             entity.HasIndex(v => v.Date);
+            entity.HasIndex(v => new { v.IsPublicEvent, v.Date });
+            entity.Property(v => v.Title).HasMaxLength(200);
+            entity.Property(v => v.Description).HasMaxLength(2000);
+            entity.Property(v => v.Url).HasMaxLength(500);
             entity.HasOne(v => v.Supporter)
                 .WithMany(s => s.PlannedVisits)
                 .HasForeignKey(v => v.SupporterId)

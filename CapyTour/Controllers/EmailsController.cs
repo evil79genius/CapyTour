@@ -62,7 +62,7 @@ public class EmailsController(
                 Located = s.Latitude != null && s.Longitude != null,
                 PlannedVisits = s.PlannedVisits
                     .OrderBy(v => v.Date)
-                    .Select(v => new PlannedVisitItem { Date = v.Date, Time = v.Time })
+                    .Select(v => new PlannedVisitItem { Date = v.Date, Time = v.Time, IsPublicEvent = v.IsPublicEvent })
                     .ToList(),
                 s.RegionId,
                 TagIds = s.Tags.Select(t => t.Id).ToList(),

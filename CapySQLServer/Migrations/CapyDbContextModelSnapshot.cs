@@ -556,15 +556,32 @@ namespace CapySQLServer.Migrations
                     b.Property<DateOnly>("Date")
                         .HasColumnType("date");
 
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<bool>("IsPublicEvent")
+                        .HasColumnType("bit");
+
                     b.Property<int>("SupporterId")
                         .HasColumnType("int");
 
                     b.Property<TimeOnly?>("Time")
                         .HasColumnType("time");
 
+                    b.Property<string>("Title")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Url")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Date");
+
+                    b.HasIndex("IsPublicEvent", "Date");
 
                     b.HasIndex("SupporterId", "Date")
                         .IsUnique();

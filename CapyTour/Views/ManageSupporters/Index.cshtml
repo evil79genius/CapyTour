@@ -57,22 +57,26 @@
     <div class="d-flex flex-wrap gap-3 mt-2">
         <div class="form-check form-switch">
             <input asp-for="HasVisit" class="form-check-input" role="switch" />
-            <label asp-for="HasVisit" class="form-check-label">Solo con visita programmata</label>
+            <label asp-for="HasVisit" class="form-check-label">Visita programmata</label>
+        </div>
+        <div class="form-check form-switch">
+            <input asp-for="HasPublicEvent" class="form-check-input" role="switch" />
+            <label asp-for="HasPublicEvent" class="form-check-label">Eventi pubblici</label>
         </div>
         <div class="form-check form-switch">
             <input asp-for="UnreadEmails" class="form-check-input" role="switch" />
-            <label asp-for="UnreadEmails" class="form-check-label">Solo con email non lette</label>
+            <label asp-for="UnreadEmails" class="form-check-label">Email non lette</label>
         </div>
         <div class="form-check form-switch">
             <input asp-for="Unlocated" class="form-check-input" role="switch" />
-            <label asp-for="Unlocated" class="form-check-label">Elenca solo i sostenitori senza posizione</label>
+            <label asp-for="Unlocated" class="form-check-label">Sostenitori senza posizione</label>
         </div>
     </div>
 
     @if (regions.Count > 0)
     {
         @* Menu a tendina a selezione multipla: resta aperto mentre si scelgono le regioni (data-bs-auto-close="outside").
-           Con "solo senza posizione" è nascosto e ignorato: senza posizione non c'è regione. *@
+           Con "Sostenitori senza posizione" è nascosto e ignorato: senza posizione non c'è regione. *@
         <div class="mt-2" id="region-filter" hidden="@Model.Unlocated">
             <label class="form-label" for="region-filter-toggle">
                 Regione <small class="text-muted">(basta una delle regioni scelte)</small>
@@ -144,7 +148,7 @@
         <label class="form-check-label" for="fit-results">Adatta la mappa ai risultati</label>
     </div>
 </div>
-@* Con "solo senza posizione" la mappa non serve e viene nascosta. *@
+@* Con "Sostenitori senza posizione" la mappa non serve e viene nascosta. *@
 <div id="map-section" hidden="@Model.Unlocated">
 <div id="supporters-map" class="border rounded" style="height: 55vh; min-height: 320px;"></div>
 <p class="small text-muted mt-1">

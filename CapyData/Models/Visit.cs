@@ -18,4 +18,19 @@ public class Visit
 
     /// <summary>Ora prevista, se nota.</summary>
     public TimeOnly? Time { get; set; }
+
+    /// <summary>
+    /// Evento pubblico: compare nel calendario della home, visibile a tutti, con titolo, descrizione e link
+    /// oltre a nome, indirizzo e posizione del supporter.
+    /// </summary>
+    public bool IsPublicEvent { get; set; }
+
+    /// <summary>Titolo dell'evento: obbligatorio per gli eventi pubblici, assente altrimenti.</summary>
+    public string? Title { get; set; }
+
+    /// <summary>Descrizione dell'evento (solo eventi pubblici).</summary>
+    public string? Description { get; set; }
+
+    /// <summary>Link http/https dell'evento (solo eventi pubblici).</summary>
+    public string? Url { get; set; }
 }

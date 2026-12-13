@@ -30,6 +30,7 @@
     const visitFromInput = $('VisitFrom');
     const visitToInput = $('VisitTo');
     const hasVisitInput = $('HasVisit');
+    const hasPublicEventInput = $('HasPublicEvent');
     const unreadEmailsInput = $('UnreadEmails');
     const unlocatedInput = $('Unlocated');
     const sortInput = $('Sort');
@@ -222,7 +223,7 @@
             if (!groups.has(kind)) groups.set(kind, new Set());
             groups.get(kind).add(Number(input.value));
         }
-        // Senza posizione non c'è regione: con "solo senza posizione" le regioni scelte sono ignorate
+        // Senza posizione non c'è regione: con "Sostenitori senza posizione" le regioni scelte sono ignorate
         // (restano selezionate e tornano attive quando lo si disattiva).
         const regions = unlocatedInput.checked
             ? new Set()
@@ -234,6 +235,7 @@
             visitFrom: visitFromInput.value || null,
             visitTo: visitToInput.value || null,
             hasVisit: hasVisitInput.checked,
+            hasPublicEvent: hasPublicEventInput.checked,
             unreadEmails: unreadEmailsInput.checked,
             unlocated: unlocatedInput.checked,
         };
@@ -247,6 +249,7 @@
         if (f.unreadEmails && !(s.unreadEmailCount > 0)) return false;
         if (f.unlocated && entry.marker) return false;
         if (f.hasVisit && s.plannedVisits.length === 0) return false;
+        if (f.hasPublicEvent && !s.plannedVisits.some(v => v.isPublicEvent)) return false;
         // Periodo: basta una visita che vi cada. Le date ISO "aaaa-mm-gg" si confrontano correttamente come stringhe.
         if ((f.visitFrom || f.visitTo) && !s.plannedVisits.some(v =>
             (!f.visitFrom || v.date >= f.visitFrom) && (!f.visitTo || v.date <= f.visitTo))) return false;
@@ -254,7 +257,7 @@
     }
 
     function hasFilters(f) {
-        return f.terms.length > 0 || f.regions.size > 0 || f.tagGroups.length > 0 || f.visitFrom || f.visitTo || f.hasVisit || f.unreadEmails || f.unlocated;
+        return f.terms.length > 0 || f.regions.size > 0 || f.tagGroups.length > 0 || f.visitFrom || f.visitTo || f.hasVisit || f.hasPublicEvent || f.unreadEmails || f.unlocated;
     }
 
     const comparers = {
@@ -312,7 +315,7 @@
 
     function renderList() {
         const bounds = map.getBounds();
-        // Con "solo senza posizione" i filtri hanno già escluso chi ha un pin: si elencano tutti.
+        // Con "Sostenitori senza posizione" i filtri hanno già escluso chi ha un pin: si elencano tutti.
         const visible = unlocatedInput.checked
             ? filtered.slice()
             : filtered.filter(e => e.marker && bounds.contains([e.supporter.latitude, e.supporter.longitude]));
@@ -600,6 +603,7 @@
         if (visitFromInput.value) params.set('visitFrom', visitFromInput.value);
         if (visitToInput.value) params.set('visitTo', visitToInput.value);
         if (hasVisitInput.checked) params.set('hasVisit', 'true');
+        if (hasPublicEventInput.checked) params.set('hasPublicEvent', 'true');
         if (unreadEmailsInput.checked) params.set('unreadEmails', 'true');
         if (unlocatedInput.checked) params.set('unlocated', 'true');
         if (sortInput.value && sortInput.value !== 'Name') params.set('sort', sortInput.value);
@@ -657,7 +661,7 @@
         textTimer = setTimeout(() => applyFilters({ fit: fitInput.checked }), TEXT_DEBOUNCE_MS);
     });
 
-    for (const input of [visitFromInput, visitToInput, hasVisitInput, unreadEmailsInput, unlocatedInput, ...regionInputs, ...tagInputs])
+    for (const input of [visitFromInput, visitToInput, hasVisitInput, hasPublicEventInput, unreadEmailsInput, unlocatedInput, ...regionInputs, ...tagInputs])
         input.addEventListener('change', () => applyFilters({ fit: fitInput.checked }));
 
     // Cambiano solo l'elenco, non i pin.
@@ -679,6 +683,7 @@
         visitFromInput.value = '';
         visitToInput.value = '';
         hasVisitInput.checked = false;
+        hasPublicEventInput.checked = false;
         unreadEmailsInput.checked = false;
         unlocatedInput.checked = false;
         for (const input of [...regionInputs, ...tagInputs]) input.checked = false;

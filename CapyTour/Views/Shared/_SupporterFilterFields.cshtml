@@ -32,17 +32,28 @@
     <div class="d-flex flex-wrap gap-3 mt-2">
         <div class="form-check form-switch">
             <input id="@p-has-visit" name="HasVisit" value="true" class="form-check-input js-filter-has-visit" type="checkbox" role="switch" checked="@Model.HasVisit" />
-            <label for="@p-has-visit" class="form-check-label">Solo con visita programmata</label>
+            <label for="@p-has-visit" class="form-check-label">Visita programmata</label>
         </div>
         <div class="form-check form-switch">
+            <input id="@p-has-public-event" name="HasPublicEvent" value="true" class="form-check-input js-filter-has-public-event" type="checkbox" role="switch" checked="@Model.HasPublicEvent" />
+            <label for="@p-has-public-event" class="form-check-label">Eventi pubblici</label>
+        </div>
+        @if (Model.UnreadEmails is { } unreadEmails)
+        {
+            <div class="form-check form-switch">
+                <input id="UnreadEmails" name="UnreadEmails" value="true" class="form-check-input" type="checkbox" role="switch" checked="@unreadEmails" />
+                <label for="UnreadEmails" class="form-check-label">Email non lette</label>
+            </div>
+        }
+        <div class="form-check form-switch">
             <input id="@p-unlocated" name="Unlocated" value="true" class="form-check-input js-filter-unlocated" type="checkbox" role="switch" checked="@Model.Unlocated" />
-            <label for="@p-unlocated" class="form-check-label">Solo sostenitori senza posizione</label>
+            <label for="@p-unlocated" class="form-check-label">Sostenitori senza posizione</label>
         </div>
     </div>
 
     @if (regions.Count > 0)
     {
-        @* Con "solo senza posizione" il filtro delle regioni è nascosto e ignorato: senza posizione non c'è regione. *@
+        @* Con "Sostenitori senza posizione" il filtro delle regioni è nascosto e ignorato: senza posizione non c'è regione. *@
         <div class="mt-2 js-region-box" hidden="@Model.Unlocated">
             <label class="form-label" for="@p-region-toggle">
                 Regione <small class="text-muted">(basta una delle regioni scelte)</small>

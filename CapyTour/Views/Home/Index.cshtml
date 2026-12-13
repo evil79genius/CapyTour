@@ -1,8 +1,63 @@
 ﻿@{
-    ViewData["Title"] = "Home Page";
+    ViewData["Title"] = "Calendario eventi";
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
+@section Head {
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+}
+
+<h1>Calendario eventi</h1>
+
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <div class="btn-group" role="group" aria-label="Spostamento nel calendario">
+        <button type="button" class="btn btn-outline-secondary" id="calendar-prev" aria-label="Mese precedente">‹</button>
+        <button type="button" class="btn btn-outline-secondary" id="calendar-today">Oggi</button>
+        <button type="button" class="btn btn-outline-secondary" id="calendar-next" aria-label="Mese successivo">›</button>
+    </div>
+    <h2 class="h5 mb-0" id="calendar-title" aria-live="polite"></h2>
 </div>
+
+<div id="calendar-status" class="small text-muted mb-2" role="status" aria-live="polite">Caricamento…</div>
+<div id="calendar" class="visits-calendar vc-view-month"></div>
+
+<div class="modal fade" id="eventModal" tabindex="-1" aria-labelledby="event-modal-title">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="event-modal-title"></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
+            </div>
+            <div class="modal-body">
+                <div id="event-status" class="text-muted" role="status" aria-live="polite"></div>
+                <div id="event-details" hidden>
+                    <p id="event-when" class="text-muted mb-2"></p>
+                    <p id="event-description" class="mb-2" style="white-space: pre-line;"></p>
+                    <p id="event-link" class="mb-3"><a target="_blank" rel="noopener noreferrer"></a></p>
+                    <h6 class="border-top pt-3">Dove</h6>
+                    <p class="mb-2">
+                        <span id="event-supporter" class="fw-semibold"></span><br />
+                        <span id="event-address"></span>
+                    </p>
+                    <div id="event-map-box">
+                        <div id="event-map" class="border rounded" style="height: 320px;"></div>
+                        <p class="small text-muted mt-1 mb-0">
+                            Dati cartografici &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">contributori OpenStreetMap</a>
+                        </p>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-primary" data-bs-dismiss="modal">Chiudi</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+            integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script src="~/js/public-calendar.js" asp-append-version="true"
+            data-events-url="@Url.Action("Events")"
+            data-event-url="@Url.Action("Event")"></script>
+}

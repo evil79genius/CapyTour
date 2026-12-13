@@ -7,6 +7,8 @@ namespace CapyTour.Models;
 /// <summary>
 /// Campi di ricerca dei sostenitori, condivisi tra i filtri delle email e la modale di assegnazione.
 /// Il prefisso distingue gli id degli elementi quando i campi compaiono più volte nella stessa pagina.
+/// Con <see cref="UnreadEmails"/> valorizzato compare anche l'interruttore delle email non lette (id "UnreadEmails",
+/// gestito dalla pagina e non da supporter-filter.js): può quindi esserci una sola volta per pagina.
 /// </summary>
 public record SupporterFilterFieldsModel(
     string Prefix,
@@ -18,8 +20,10 @@ public record SupporterFilterFieldsModel(
     DateOnly? VisitFrom = null,
     DateOnly? VisitTo = null,
     bool HasVisit = false,
+    bool HasPublicEvent = false,
     bool Unlocated = false,
-    string SearchPlaceholder = "Nome, contatti, offerta, indirizzo");
+    string SearchPlaceholder = "Nome, contatti, offerta, indirizzo",
+    bool? UnreadEmails = null);
 
 /// <summary>
 /// Stato iniziale dei filtri delle email (dalla query string, per ritrovarli tornando da una conversazione).
@@ -48,6 +52,9 @@ public class EmailSearchViewModel
 
     /// <summary>Solo sostenitori con una visita programmata.</summary>
     public bool HasVisit { get; set; }
+
+    /// <summary>Solo sostenitori con almeno un evento pubblico.</summary>
+    public bool HasPublicEvent { get; set; }
 
     /// <summary>Solo conversazioni con almeno un'email ricevuta non ancora letta.</summary>
     public bool UnreadEmails { get; set; }

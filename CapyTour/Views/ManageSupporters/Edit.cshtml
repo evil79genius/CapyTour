@@ -63,20 +63,63 @@
         </div>
     </fieldset>
 
+    @{
+        // Messaggio d'errore del server per un campo della visita in posizione index.
+        string? VisitError(int? index, string field) => index is null ? null
+            : ViewData.ModelState[$"PlannedVisits[{index}].{field}"]?.Errors.FirstOrDefault()?.ErrorMessage;
+
+        // Riga di una visita: dal server con i dati (visit, index) o vuota per il template usato da planned-visits.js,
+        // che assegna nomi e id dei campi (attributi data-field) in base alla posizione nell'elenco.
+        void VisitRow(VisitEditItem? visit, int? index)
+        {
+            var isEvent = visit?.IsPublicEvent == true;
+            string? Name(string field) => index is null ? null : $"PlannedVisits[{index}].{field}";
+            string? Id(string field) => index is null ? null : $"visit-{index}-{field}";
+            <li class="list-group-item visit-row" data-date="@visit?.Date.ToString("yyyy-MM-dd")">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <input type="hidden" data-field="Date" name="@Name("Date")" value="@visit?.Date.ToString("yyyy-MM-dd")" />
+                    <span class="visit-day fw-semibold me-auto">@visit?.Date.ToString("dddd d MMMM yyyy", italian)</span>
+                    <label class="small text-muted mb-0" data-label-for="Time" for="@Id("Time")">Ora</label>
+                    <input type="time" class="form-control form-control-sm visit-time" style="width: auto;"
+                           data-field="Time" id="@Id("Time")" name="@Name("Time")" value="@visit?.Time?.ToString("HH:mm")" />
+                    <div class="form-check form-switch mb-0">
+                        <input type="checkbox" class="form-check-input visit-public" role="switch" value="true"
+                               data-field="IsPublicEvent" id="@Id("IsPublicEvent")" name="@Name("IsPublicEvent")" checked="@isEvent" />
+                        <label class="form-check-label" data-label-for="IsPublicEvent" for="@Id("IsPublicEvent")">Evento pubblico</label>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-danger visit-remove">Rimuovi</button>
+                </div>
+                <span class="small text-danger" data-error-for="Time">@VisitError(index, "Time")</span>
+                <div class="row g-2 mt-1 visit-event" hidden="@(!isEvent)">
+                    <div class="col-md-6">
+                        <label class="form-label small mb-0" data-label-for="Title" for="@Id("Title")">Titolo *</label>
+                        <input class="form-control form-control-sm visit-title" maxlength="200"
+                               data-field="Title" id="@Id("Title")" name="@Name("Title")" value="@visit?.Title" />
+                        <span class="small text-danger" data-error-for="Title">@VisitError(index, "Title")</span>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small mb-0" data-label-for="Url" for="@Id("Url")">Link</label>
+                        <input type="url" class="form-control form-control-sm visit-url" maxlength="500" placeholder="https://…"
+                               data-field="Url" id="@Id("Url")" name="@Name("Url")" value="@visit?.Url" />
+                        <span class="small text-danger" data-error-for="Url">@VisitError(index, "Url")</span>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small mb-0" data-label-for="Description" for="@Id("Description")">Descrizione</label>
+                        <textarea class="form-control form-control-sm" rows="2" maxlength="2000"
+                                  data-field="Description" id="@Id("Description")" name="@Name("Description")">@visit?.Description</textarea>
+                        <span class="small text-danger" data-error-for="Description">@VisitError(index, "Description")</span>
+                    </div>
+                </div>
+            </li>
+        }
+    }
+
     <fieldset class="mb-4" id="planned-visits">
         <legend class="h5">Visite programmate</legend>
         <ul class="list-group mb-2 visit-list" aria-live="polite">
             @for (var i = 0; i < Model.PlannedVisits.Count; i++)
             {
-                var visit = Model.PlannedVisits[i];
-                <li class="list-group-item d-flex flex-wrap align-items-center gap-2 visit-row" data-date="@visit.Date.ToString("yyyy-MM-dd")">
-                    <input type="hidden" class="visit-date" name="PlannedVisits[@i].Date" value="@visit.Date.ToString("yyyy-MM-dd")" />
-                    <span class="visit-day fw-semibold me-auto">@visit.Date.ToString("dddd d MMMM yyyy", italian)</span>
-                    <label class="small text-muted mb-0" for="visit-time-@i">Ora</label>
-                    <input type="time" class="form-control form-control-sm visit-time" id="visit-time-@i" style="width: auto;"
-                           name="PlannedVisits[@i].Time" value="@visit.Time?.ToString("HH:mm")" />
-                    <button type="button" class="btn btn-sm btn-outline-danger visit-remove">Rimuovi</button>
-                </li>
+                VisitRow(Model.PlannedVisits[i], i);
             }
             <li class="list-group-item text-muted visit-empty" hidden="@(Model.PlannedVisits.Count > 0)">Nessuna visita programmata.</li>
         </ul>
@@ -96,13 +139,7 @@
         </div>
         <div id="visit-error" class="small text-danger mt-1" role="alert"></div>
         <template id="visit-row-template">
-            <li class="list-group-item d-flex flex-wrap align-items-center gap-2 visit-row">
-                <input type="hidden" class="visit-date" />
-                <span class="visit-day fw-semibold me-auto"></span>
-                <label class="small text-muted mb-0">Ora</label>
-                <input type="time" class="form-control form-control-sm visit-time" style="width: auto;" />
-                <button type="button" class="btn btn-sm btn-outline-danger visit-remove">Rimuovi</button>
-            </li>
+            @{ VisitRow(null, null); }
         </template>
     </fieldset>
 

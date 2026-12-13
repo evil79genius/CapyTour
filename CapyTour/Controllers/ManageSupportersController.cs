@@ -76,7 +76,7 @@ public partial class ManageSupportersController(
                 s.Longitude,
                 s.PlannedVisits
                     .OrderBy(v => v.Date)
-                    .Select(v => new PlannedVisitItem { Date = v.Date, Time = v.Time })
+                    .Select(v => new PlannedVisitItem { Date = v.Date, Time = v.Time, IsPublicEvent = v.IsPublicEvent })
                     .ToList(),
                 s.CreatedAt,
                 s.RegionId,
@@ -167,7 +167,15 @@ public partial class ManageSupportersController(
             OtherOffer = supporter.OtherOffer,
             PlannedVisits = supporter.PlannedVisits
                 .OrderBy(v => v.Date)
-                .Select(v => new PlannedVisitItem { Date = v.Date, Time = v.Time })
+                .Select(v => new VisitEditItem
+                {
+                    Date = v.Date,
+                    Time = v.Time,
+                    IsPublicEvent = v.IsPublicEvent,
+                    Title = v.Title,
+                    Description = v.Description,
+                    Url = v.Url,
+                })
                 .ToList(),
             Address = supporter.Address,
             Latitude = SupporterEditViewModel.FormatCoordinate(supporter.Latitude),
@@ -588,23 +596,30 @@ public partial class ManageSupportersController(
 
     /// <summary>
     /// Allinea le visite del supporter a quelle del form, riconoscendole dalla data (che non si modifica):
-    /// rimuove quelle tolte, aggiorna l'ora di quelle rimaste e aggiunge le nuove.
+    /// rimuove quelle tolte, aggiorna ora e dati dell'evento di quelle rimaste e aggiunge le nuove.
+    /// Titolo, descrizione e link si conservano solo per gli eventi pubblici.
     /// </summary>
     private static void ApplyVisits(SupporterEditViewModel model, Supporter supporter)
     {
         var wanted = model.PlannedVisits
             .GroupBy(v => v.Date)
-            .ToDictionary(g => g.Key, g => g.First().Time);
+            .ToDictionary(g => g.Key, g => g.First());
 
         foreach (var visit in supporter.PlannedVisits.Where(v => !wanted.ContainsKey(v.Date)).ToList())
             supporter.PlannedVisits.Remove(visit);
-        foreach (var (date, time) in wanted)
+        foreach (var (date, item) in wanted)
         {
             var visit = supporter.PlannedVisits.FirstOrDefault(v => v.Date == date);
             if (visit is null)
-                supporter.PlannedVisits.Add(new Visit { Date = date, Time = time });
-            else
-                visit.Time = time;
+            {
+                visit = new Visit { Date = date };
+                supporter.PlannedVisits.Add(visit);
+            }
+            visit.Time = item.Time;
+            visit.IsPublicEvent = item.IsPublicEvent;
+            visit.Title = item.IsPublicEvent ? Clean(item.Title) : null;
+            visit.Description = item.IsPublicEvent ? Clean(item.Description) : null;
+            visit.Url = item.IsPublicEvent ? Clean(item.Url) : null;
         }
     }
 

@@ -142,6 +142,21 @@ body {
   color: var(--bs-secondary-color);
 }
 
+/* Home: gli eventi pubblici sono pulsanti che aprono il dettaglio. */
+.vc-event-button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  color: var(--bs-link-color);
+}
+
+.vc-event-button:hover .vc-event-name-text {
+  text-decoration: underline;
+}
+
 .vc-event-name:hover {
   text-decoration: underline;
 }

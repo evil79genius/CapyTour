@@ -17,12 +17,36 @@ public record ManagedRegion(int Id, string Name, int SupporterCount);
 /// <summary>Modello di email nel menu di invio dell'elenco dei supporter.</summary>
 public record ManagedEmailTemplate(int Id, string Description);
 
-/// <summary>Visita programmata, come inviata alle pagine (JSON) e come modificata nel form del supporter.</summary>
+/// <summary>Visita programmata, come inviata alle pagine (JSON) per elenchi e filtri.</summary>
 public class PlannedVisitItem
 {
     public DateOnly Date { get; set; }
 
     public TimeOnly? Time { get; set; }
+
+    public bool IsPublicEvent { get; set; }
+}
+
+/// <summary>
+/// Visita nel form del supporter. Titolo, descrizione e link valgono solo per gli eventi pubblici,
+/// per i quali il titolo è obbligatorio.
+/// </summary>
+public class VisitEditItem
+{
+    public DateOnly Date { get; set; }
+
+    public TimeOnly? Time { get; set; }
+
+    public bool IsPublicEvent { get; set; }
+
+    [StringLength(200, ErrorMessage = "Il titolo non può superare {1} caratteri.")]
+    public string? Title { get; set; }
+
+    [StringLength(2000, ErrorMessage = "La descrizione non può superare {1} caratteri.")]
+    public string? Description { get; set; }
+
+    [StringLength(500, ErrorMessage = "Il link non può superare {1} caratteri.")]
+    public string? Url { get; set; }
 }
 
 /// <summary>Supporter inviato alla pagina di gestione (mappa ed elenco), filtrato e ordinato nel browser.</summary>
@@ -95,6 +119,9 @@ public class SupporterSearchViewModel
     /// <summary>Solo supporter con almeno una visita programmata.</summary>
     public bool HasVisit { get; set; }
 
+    /// <summary>Solo supporter con almeno una visita segnata come evento pubblico.</summary>
+    public bool HasPublicEvent { get; set; }
+
     /// <summary>Solo supporter con almeno un'email ricevuta non ancora letta.</summary>
     public bool UnreadEmails { get; set; }
 
@@ -152,7 +179,7 @@ public class SupporterEditViewModel : IValidatableObject
     /// Visite programmate, al più una per giorno: la data di una visita già inserita non si modifica,
     /// l'ora sì.
     /// </summary>
-    public List<PlannedVisitItem> PlannedVisits { get; set; } = [];
+    public List<VisitEditItem> PlannedVisits { get; set; } = [];
 
     [StringLength(500)]
     [Display(Name = "Indirizzo")]
@@ -258,6 +285,25 @@ public class SupporterEditViewModel : IValidatableObject
             yield return new ValidationResult(
                 "Non è possibile programmare più visite nella stessa data.",
                 [nameof(PlannedVisits)]);
+        }
+
+        for (var i = 0; i < PlannedVisits.Count; i++)
+        {
+            var visit = PlannedVisits[i];
+            if (!visit.IsPublicEvent)
+                continue;
+            if (string.IsNullOrWhiteSpace(visit.Title))
+            {
+                yield return new ValidationResult(
+                    "Il titolo è obbligatorio per un evento pubblico.",
+                    [$"{nameof(PlannedVisits)}[{i}].{nameof(VisitEditItem.Title)}"]);
+            }
+            if (!string.IsNullOrWhiteSpace(visit.Url) && !SupporterViewModel.IsValidUrl(visit.Url))
+            {
+                yield return new ValidationResult(
+                    "Indica un indirizzo http:// o https:// valido.",
+                    [$"{nameof(PlannedVisits)}[{i}].{nameof(VisitEditItem.Url)}"]);
+            }
         }
 
         var tooLong = ParseNewTags().FirstOrDefault(n => n.Length > MaxTagNameLength);
