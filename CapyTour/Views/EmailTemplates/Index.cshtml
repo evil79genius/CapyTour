@@ -1,0 +1,70 @@
+@using CapyData.Models
+@model IReadOnlyList<EmailTemplate>
+@{
+    ViewData["Title"] = "Modelli email";
+}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="mb-0">Modelli email</h1>
+    <button type="button" class="btn btn-primary js-edit-template">Nuovo modello</button>
+</div>
+
+@Html.AntiForgeryToken()
+
+@if (Model.Count == 0)
+{
+    <p class="text-muted">Nessun modello: creane uno con «Nuovo modello».</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>Descrizione</th>
+                    <th>Oggetto</th>
+                    <th>Modificato il</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var template in Model)
+                {
+                    <tr>
+                        <td>@template.Description</td>
+                        <td>@template.Subject</td>
+                        <td>@template.UpdatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                        <td class="text-end text-nowrap">
+                            <button type="button" class="btn btn-sm btn-outline-primary js-edit-template" data-id="@template.Id">Modifica</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger js-delete-template" data-id="@template.Id" data-description="@template.Description">Elimina</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<div class="modal fade" id="templateEditor" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Modello email</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
+            </div>
+            <div id="template-editor-body" class="modal-body"></div>
+            <div class="modal-footer">
+                <button id="btn-template-save" type="button" class="btn btn-primary">Salva</button>
+                <button type="button" class="btn btn-outline-primary" data-bs-dismiss="modal">Chiudi</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/lib/tinymce/tinymce.min.js"></script>
+    <script src="~/js/email-templates.js" asp-append-version="true"
+            data-editor-url="@Url.Action("Editor")"
+            data-save-url="@Url.Action("Save")"
+            data-delete-url="@Url.Action("Delete")"></script>
+}

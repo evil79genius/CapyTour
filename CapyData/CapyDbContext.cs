@@ -16,6 +16,10 @@ public class CapyDbContext : IdentityDbContext<Capybara, HerdRole, int>
     public DbSet<Supporter> Supporters => Set<Supporter>();
     public DbSet<Tag> Tags => Set<Tag>();
     public DbSet<Region> Regions => Set<Region>();
+    public DbSet<EmailTemplate> EmailTemplates => Set<EmailTemplate>();
+    public DbSet<Email> Emails => Set<Email>();
+    public DbSet<EmailRecipient> EmailRecipients => Set<EmailRecipient>();
+    public DbSet<EmailAttachment> EmailAttachments => Set<EmailAttachment>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -70,6 +74,60 @@ public class CapyDbContext : IdentityDbContext<Capybara, HerdRole, int>
             entity.Property(t => t.Code).HasMaxLength(20);
             entity.HasIndex(t => t.Name).IsUnique();
             entity.HasIndex(t => t.Code).IsUnique();
+        });
+
+        builder.Entity<EmailTemplate>(entity =>
+        {
+            entity.ToTable("EmailTemplates");
+            entity.Property(t => t.Description).HasMaxLength(200).IsRequired();
+            entity.Property(t => t.Subject).HasMaxLength(500).IsRequired();
+            entity.Property(t => t.Body).IsRequired();
+            entity.HasIndex(t => t.Description).IsUnique();
+        });
+
+        builder.Entity<Email>(entity =>
+        {
+            entity.ToTable("Emails");
+            // 500 caratteri: un indice SQL Server su nvarchar(998) supererebbe i 1700 byte ammessi per la chiave.
+            entity.Property(e => e.MessageId).HasMaxLength(500);
+            entity.Property(e => e.InReplyTo).HasMaxLength(500);
+            entity.Property(e => e.FromAddress).HasMaxLength(320).IsRequired();
+            entity.Property(e => e.FromName).HasMaxLength(256);
+            entity.Property(e => e.Subject).HasMaxLength(998).IsRequired();
+            entity.HasIndex(e => e.MessageId);
+            entity.HasIndex(e => e.Date);
+            entity.HasIndex(e => new { e.Direction, e.Date });
+            // Relazione facoltativa: eliminando il supporter l'email resta in archivio, senza associazione.
+            entity.HasOne(e => e.Supporter)
+                .WithMany(s => s.Emails)
+                .HasForeignKey(e => e.SupporterId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<EmailRecipient>(entity =>
+        {
+            entity.ToTable("EmailRecipients");
+            entity.Property(r => r.Address).HasMaxLength(320).IsRequired();
+            entity.Property(r => r.Name).HasMaxLength(256);
+            entity.HasIndex(r => r.Address);
+            entity.HasOne(r => r.Email)
+                .WithMany(e => e.Recipients)
+                .HasForeignKey(r => r.EmailId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<EmailAttachment>(entity =>
+        {
+            entity.ToTable("EmailAttachments");
+            entity.Property(a => a.FileName).HasMaxLength(255).IsRequired();
+            entity.Property(a => a.ContentType).HasMaxLength(255);
+            entity.Property(a => a.ContentId).HasMaxLength(500);
+            entity.Property(a => a.Content).IsRequired();
+            entity.HasOne(a => a.Email)
+                .WithMany(e => e.Attachments)
+                .HasForeignKey(a => a.EmailId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<Capybara>(entity =>

@@ -1,0 +1,23 @@
+@using CapyData.Models
+@model EmailTemplate
+
+<div id="email-template" data-id="@(Model.Id == 0 ? "" : Model.Id.ToString())">
+    <div class="mb-3">
+        <label for="email-description" class="form-label">Descrizione</label>
+        <input id="email-description" class="form-control" value="@Model.Description" maxlength="200" required />
+    </div>
+
+    <div class="mb-3">
+        <label for="email-subject" class="form-label">Oggetto</label>
+        <input id="email-subject" class="form-control" value="@Model.Subject" maxlength="500" />
+    </div>
+
+    <div class="mb-3">
+        <label for="email-body" class="form-label">Testo</label>
+        <div id="email-body" class="form-control bg-white" style="min-height: 600px; cursor: text;">
+            @Html.Raw(Model.Body)
+        </div>
+    </div>
+
+    <div id="email-template-error" class="alert alert-danger d-none" role="alert"></div>
+</div>

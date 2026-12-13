@@ -1,0 +1,74 @@
+// Richiede il piano Workers Paid: con il piano Free la coda conserva i messaggi solo 24 ore
+// e il Worker può inviare email solo a indirizzi verificati (non ai mittenti).
+{
+    "$schema": "node_modules/wrangler/config-schema.json",
+    "name": "capytour-email",
+    "main": "src/index.js",
+    "compatibility_date": "2026-12-01",
+    "observability": {
+        "enabled": true
+    },
+    "vars": {
+        // Indirizzo pubblico di CapyTour: il percorso /InboundEmail va escluso da Cloudflare Access (policy Bypass).
+        "CAPYTOUR_INBOUND_URL": "https://www.capytour.it/InboundEmail/Receive",
+        // Mittente degli avvisi di mancata consegna: deve essere su un dominio abilitato a Email Service
+        // e non dovrebbe essere instradato a questo Worker. Deve coincidere con allowed_sender_addresses.
+        "BOUNCE_FROM": "noreply@capytour.it",
+        // Facoltativo: indirizzo verificato in Email Routing a cui inoltrare le email che non è possibile accodare.
+        "FALLBACK_ADDRESS": "evil79genius@gmail.com"
+    },
+    // CAPYTOUR_INBOUND_SECRET è un secret: npx wrangler secret put CAPYTOUR_INBOUND_SECRET
+
+    // Messaggi in attesa di consegna (una coda accetta al massimo 128 KB per messaggio:
+    // in coda va solo il riferimento all'oggetto R2).
+    "r2_buckets": [
+        { "binding": "INBOUND_BUCKET", "bucket_name": "capytour-inbound-email" }
+    ],
+    "queues": {
+        "producers": [
+            { "binding": "INBOUND_QUEUE", "queue": "capytour-inbound-email" }
+        ],
+        "consumers": [
+            {
+                "queue": "capytour-inbound-email",
+                "max_batch_size": 10,
+                "max_batch_timeout": 5,
+                // Le attese tra i tentativi sono calcolate dal Worker (da 5 minuti a 1 ora, entro 24 ore):
+                // sono circa 30 tentativi, il limite di 100 è solo una protezione.
+                "max_retries": 100
+            }
+        ]
+    },
+    // Avvisi di mancata consegna ai mittenti (Email Service).
+    "send_email": [
+        { "name": "EMAIL", "allowed_sender_addresses": ["noreply@capytour.it"] }
+    ],
+    "env": {
+       "dev": {
+          "vars": {
+            "CAPYTOUR_INBOUND_URL": "https://dev.capytour.it/InboundEmail/Receive",
+            "BOUNCE_FROM": "noreply@capytour.it",
+            "FALLBACK_ADDRESS": "evil79genius@gmail.com"
+          },
+          "r2_buckets": [
+              { "binding": "INBOUND_BUCKET", "bucket_name": "capytour-inbound-email-dev" }
+          ],
+          "queues": {
+              "producers": [
+                  { "binding": "INBOUND_QUEUE", "queue": "capytour-inbound-email-dev" }
+              ],
+              "consumers": [
+                  {
+                      "queue": "capytour-inbound-email-dev",
+                      "max_batch_size": 10,
+                      "max_batch_timeout": 5,
+                      "max_retries": 100
+                  }
+              ]
+          },
+          "send_email": [
+              { "name": "EMAIL", "allowed_sender_addresses": ["noreply@capytour.it"] }
+          ]
+       }
+    }
+}

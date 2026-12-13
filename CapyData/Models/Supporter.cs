@@ -50,4 +50,7 @@ public class Supporter
 
     /// <summary>Tag associati: disponibilità (vitto, alloggio, ...) e tag liberi.</summary>
     public ICollection<Tag> Tags { get; set; } = [];
+
+    /// <summary>Email archiviate (inviate o ricevute) associate al supporter.</summary>
+    public ICollection<Email> Emails { get; set; } = [];
 }

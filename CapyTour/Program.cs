@@ -123,6 +123,10 @@ public static class Program
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1) }));
         });
 
+        // Ricezione delle email inoltrate dall'Email Worker di Cloudflare (Email Routing).
+        builder.Services.AddOptions<InboundEmailOptions>().Bind(builder.Configuration.GetSection(InboundEmailOptions.SectionName));
+        builder.Services.AddScoped<InboundEmailService>();
+
         // L'IP originario del client arriva da Cloudflare in CF-Connecting-IP: senza questa impostazione
         // tutte le richieste sembrerebbero provenire dalla macchina su cui gira il tunnel.
         builder.Services.AddOptions<ForwardedHeadersOptions>().Configure<IOptions<CloudflareAccessOptions>>((options, cloudflare) =>

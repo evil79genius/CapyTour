@@ -1,0 +1,12 @@
+{
+  "name": "capytour-email",
+  "private": true,
+  "description": "Email Worker di Cloudflare Email Routing che inoltra le email ricevute a CapyTour.",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "tail": "wrangler tail"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}
