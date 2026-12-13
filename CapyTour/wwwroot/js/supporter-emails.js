@@ -7,6 +7,7 @@
     const supporterId = script.dataset.supporterId;
     const emailUrl = script.dataset.emailUrl;
     const readUrl = script.dataset.readUrl;
+    const deleteAttachmentUrl = script.dataset.deleteAttachmentUrl;
     const sendUrl = script.dataset.sendUrl;
     const maxAttachmentsSize = Number(script.dataset.maxAttachmentsSize);
 
@@ -151,15 +152,21 @@
         }
 
         if (email.attachments.length > 0) {
-            const box = element('div', 'mt-3');
-            box.append(element('div', 'small text-muted mb-1', `Allegati (${email.attachments.length})`));
+            const box = element('div', 'mt-3 email-attachments-box');
+            box.append(element('div', 'small text-muted mb-1 email-attachments-title', `Allegati (${email.attachments.length})`));
             const list = element('ul', 'list-unstyled mb-0 email-attachments');
             for (const attachment of email.attachments) {
-                const li = element('li');
-                const link = element('a', 'link-primary', attachment.fileName);
+                const li = element('li', 'd-flex align-items-center');
+                li.dataset.attachmentId = attachment.id;
+                const link = element('a', 'link-primary text-truncate', attachment.fileName);
                 link.href = attachment.url;
                 link.setAttribute('download', attachment.fileName);
-                li.append(link, element('span', 'text-muted small ms-2', formatSize(attachment.size)));
+                const remove = element('button', 'btn btn-link btn-sm text-danger py-0 px-2 email-attachment-delete');
+                remove.type = 'button';
+                remove.title = `Elimina l'allegato ${attachment.fileName}`;
+                remove.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z" /><path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z" /></svg>';
+                remove.append(element('span', 'visually-hidden', `Elimina l'allegato ${attachment.fileName}`));
+                li.append(link, element('span', 'text-muted small ms-2 text-nowrap', formatSize(attachment.size)), remove);
                 list.append(li);
             }
             box.append(list);
@@ -190,6 +197,57 @@
             item.dataset.loaded = 'true';
         } catch {
             container.replaceChildren(element('div', 'text-danger small', 'Impossibile caricare l\'email. Riprova.'));
+        }
+    };
+
+    // ---- Eliminazione degli allegati ----
+
+    const paperclipIcon = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M4.5 3a2.5 2.5 0 0 1 5 0v9a1.5 1.5 0 0 1-3 0V5a.5.5 0 0 1 1 0v7a.5.5 0 0 0 1 0V3a1.5 1.5 0 1 0-3 0v9a2.5 2.5 0 0 0 5 0V5a.5.5 0 0 1 1 0v7a3.5 3.5 0 1 1-7 0z" /></svg>';
+
+    const setHasAttachments = (item, hasAttachments) => {
+        const icon = item.querySelector('.email-attachment-icon');
+        if (!hasAttachments) {
+            icon?.remove();
+        } else if (!icon) {
+            const span = element('span', 'email-attachment-icon ms-auto');
+            span.title = 'Con allegati';
+            span.innerHTML = paperclipIcon;
+            span.append(element('span', 'visually-hidden', 'Con allegati'));
+            item.querySelector('.email-subject').after(span);
+        }
+    };
+
+    const deleteAttachment = async button => {
+        const li = button.closest('li');
+        const item = button.closest('.email-item');
+        const attachmentId = Number(li.dataset.attachmentId);
+        const attachment = item.emailData?.attachments.find(a => a.id === attachmentId);
+        const description = attachment ? `«${attachment.fileName}» (${formatSize(attachment.size)})` : 'selezionato';
+        if (!confirm(`Eliminare definitivamente l'allegato ${description}?\n\nL'allegato verrà cancellato dal database e non potrà più essere recuperato.`))
+            return;
+
+        button.disabled = true;
+        try {
+            const body = new URLSearchParams({ id: attachmentId, __RequestVerificationToken: antiforgeryToken });
+            const response = await fetch(deleteAttachmentUrl, { method: 'POST', body });
+            // Già eliminato (ad esempio da un'altra scheda): lo si toglie comunque dall'elenco.
+            if (!response.ok && response.status !== 404)
+                throw new Error(response.status);
+            const result = response.ok ? await response.json() : null;
+
+            if (item.emailData)
+                item.emailData.attachments = item.emailData.attachments.filter(a => a.id !== attachmentId);
+            const box = li.closest('.email-attachments-box');
+            li.remove();
+            const remaining = box.querySelectorAll('.email-attachments li').length;
+            if (remaining === 0)
+                box.remove();
+            else
+                box.querySelector('.email-attachments-title').textContent = `Allegati (${remaining})`;
+            setHasAttachments(item, result ? result.hasAttachments : remaining > 0);
+        } catch {
+            button.disabled = false;
+            alert('Impossibile eliminare l\'allegato.');
         }
     };
 
@@ -424,6 +482,11 @@
     });
 
     section.addEventListener('click', event => {
+        const deleteButton = event.target.closest('.email-attachment-delete');
+        if (deleteButton) {
+            deleteAttachment(deleteButton);
+            return;
+        }
         if (event.target.closest('.email-compose')) {
             openComposer('Nuova email', '', '', null);
             return;

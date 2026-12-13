@@ -1,7 +1,7 @@
 @using CapyData.Models
 @model SupporterSearchViewModel
 @{
-    ViewData["Title"] = "Gestione supporter";
+    ViewData["Title"] = "Gestione sostenitori";
     var tagGroups = new[]
     {
         (Title: "Disponibilità", Tags: Model.AllTags.Where(t => t.Kind == TagKind.Offer).ToList()),
@@ -18,8 +18,8 @@
 }
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-    <h1 class="mb-0">Gestione supporter</h1>
-    <a asp-action="Create" class="btn btn-primary js-keep-return">Nuovo supporter</a>
+    <h1 class="mb-0">Gestione sostenitori</h1>
+    <a asp-action="Create" class="btn btn-primary js-keep-return">Nuovo sostenitore</a>
 </div>
 
 @if (ViewData["Message"] is string message)
@@ -65,7 +65,7 @@
         </div>
         <div class="form-check form-switch">
             <input asp-for="Unlocated" class="form-check-input" role="switch" />
-            <label asp-for="Unlocated" class="form-check-label">Elenca solo i supporter senza posizione</label>
+            <label asp-for="Unlocated" class="form-check-label">Elenca solo i sostenitori senza posizione</label>
         </div>
     </div>
 
@@ -149,7 +149,7 @@
 <div id="supporters-map" class="border rounded" style="height: 55vh; min-height: 320px;"></div>
 <p class="small text-muted mt-1">
     Dati cartografici &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">contributori OpenStreetMap</a>.
-    L'elenco mostra i supporter i cui pin sono nell'area visibile della mappa.
+    L'elenco mostra i sostenitori i cui pin sono nell'area visibile della mappa.
 </p>
 </div>
 
@@ -172,7 +172,7 @@
             <tr>
                 <th class="text-center" style="width: 1%;">
                     <input type="checkbox" class="form-check-input" id="select-page"
-                           title="Seleziona i supporter con email di questa pagina" aria-label="Seleziona i supporter con email di questa pagina" />
+                           title="Seleziona i sostenitori con email di questa pagina" aria-label="Seleziona i sostenitori con email di questa pagina" />
                 </th>
                 <th>Nome</th>
                 <th>Contatti</th>
@@ -192,12 +192,12 @@
     <ul class="pagination pagination-sm flex-wrap" id="results-pager"></ul>
 </nav>
 
-@* Invio di un modello di email ai supporter selezionati: un messaggio separato per ciascuno. *@
+@* Invio di un modello di email ai sostenitori selezionati: un messaggio separato per ciascuno. *@
 @Html.AntiForgeryToken()
 <section class="card card-body mb-4" id="send-email" aria-labelledby="send-email-title">
-    <h2 class="h6" id="send-email-title">Invia email ai supporter selezionati</h2>
+    <h2 class="h6" id="send-email-title">Invia email ai sostenitori selezionati</h2>
     <div class="d-flex flex-wrap align-items-center gap-2 small mb-2">
-        <span id="selection-summary" aria-live="polite">Nessun supporter selezionato.</span>
+        <span id="selection-summary" aria-live="polite">Nessun sostenitore selezionato.</span>
         <button type="button" class="btn btn-sm btn-link p-0" id="selection-clear" hidden>Deseleziona tutti</button>
     </div>
     @if (!Model.EmailSendingConfigured)
@@ -230,7 +230,7 @@
     </div>
     <p class="small text-muted mt-2 mb-0">
         Ogni destinatario riceve un messaggio separato; nel testo <code>{{nome}}</code> e <code>{{name}}</code>
-        (maiuscole o minuscole indifferenti) sono sostituiti dal nome del supporter.
+        (maiuscole o minuscole indifferenti) sono sostituiti dal nome del sostenitore.
     </p>
     <div id="send-email-progress" class="mt-2" hidden>
         <div class="progress" role="progressbar" aria-label="Avanzamento dell'invio">

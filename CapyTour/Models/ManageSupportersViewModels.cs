@@ -36,14 +36,16 @@ public record ManagedSupporterItem(
 
 /// <summary>
 /// Email scambiata con un supporter, come compare nell'elenco della pagina di modifica:
-/// il contenuto viene letto a parte, solo quando si apre il messaggio.
+/// il contenuto viene letto a parte, solo quando si apre il messaggio. <see cref="HasAttachments"/> considera
+/// solo gli allegati veri e propri, non le immagini incorporate nel corpo.
 /// </summary>
 public record SupporterEmailItem(
     int Id,
     EmailDirection Direction,
     DateTimeOffset Date,
     string Subject,
-    bool IsRead)
+    bool IsRead,
+    bool HasAttachments)
 {
     public bool IsIncoming => Direction == EmailDirection.Incoming;
 }

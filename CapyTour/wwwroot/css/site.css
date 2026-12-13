@@ -251,6 +251,12 @@ body {
   min-width: 0;
 }
 
+.email-attachment-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--bs-secondary-color);
+}
+
 .email-unread .email-subject,
 .email-unread .email-date {
   font-weight: 600;

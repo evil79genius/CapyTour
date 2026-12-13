@@ -110,7 +110,7 @@ public partial class ManageSupportersController(
         dbContext.Supporters.Add(supporter);
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        TempData[MessageKey] = $"Supporter «{supporter.Name}» inserito.";
+        TempData[MessageKey] = $"Sostenitore «{supporter.Name}» inserito.";
         return BackToIndex(model.ReturnUrl);
     }
 
@@ -167,7 +167,7 @@ public partial class ManageSupportersController(
         await ApplyTagsAsync(model, supporter, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        TempData[MessageKey] = $"Supporter «{supporter.Name}» aggiornato.";
+        TempData[MessageKey] = $"Sostenitore «{supporter.Name}» aggiornato.";
         return BackToIndex(model.ReturnUrl);
     }
 
@@ -182,7 +182,7 @@ public partial class ManageSupportersController(
         dbContext.Supporters.Remove(supporter);
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        TempData[MessageKey] = $"Supporter «{supporter.Name}» eliminato.";
+        TempData[MessageKey] = $"Sostenitore «{supporter.Name}» eliminato.";
         return BackToIndex(returnUrl);
     }
 
@@ -283,6 +283,32 @@ public partial class ManageSupportersController(
     }
 
     /// <summary>
+    /// Elimina definitivamente un allegato di un'email di un supporter, per risparmiare spazio nel database.
+    /// Restituisce se all'email restano altri allegati (escluse le immagini incorporate), per aggiornare l'elenco.
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteEmailAttachment(int id, CancellationToken cancellationToken)
+    {
+        var emailId = await dbContext.EmailAttachments
+            .Where(a => a.Id == id && a.Email.SupporterId != null)
+            .Select(a => (int?)a.EmailId)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (emailId is null)
+            return NotFound();
+
+        await dbContext.EmailAttachments
+            .Where(a => a.Id == id)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        var hasAttachments = await dbContext.EmailAttachments
+            .AnyAsync(a => a.EmailId == emailId
+                           && (a.ContentId == null || a.Email.HtmlBody == null || !a.Email.HtmlBody.Contains("cid:" + a.ContentId)),
+                cancellationToken);
+        return Ok(new { HasAttachments = hasAttachments });
+    }
+
+    /// <summary>
     /// Scarica un allegato. Con <paramref name="inline"/> le sole immagini (non SVG, che può contenere script)
     /// vengono servite per essere mostrate nel corpo dell'email; tutto il resto è sempre un download.
     /// </summary>
@@ -333,9 +359,9 @@ public partial class ManageSupportersController(
             .Select(s => new { s.Id, s.Name, s.Email })
             .FirstOrDefaultAsync(cancellationToken);
         if (supporter is null)
-            return NotFound(new { Error = "Supporter non trovato." });
+            return NotFound(new { Error = "Sostenitore non trovato." });
         if (string.IsNullOrWhiteSpace(supporter.Email))
-            return BadRequest(new { Error = "Il supporter non ha un indirizzo email." });
+            return BadRequest(new { Error = "Il sostenitore non ha un indirizzo email." });
 
         // Il corpo è HTML: il nome va codificato.
         var encodedName = WebUtility.HtmlEncode(supporter.Name);
@@ -411,9 +437,9 @@ public partial class ManageSupportersController(
             .Select(s => new { s.Id, s.Name, s.Email })
             .FirstOrDefaultAsync(cancellationToken);
         if (supporter is null)
-            return NotFound(new { Error = "Supporter non trovato." });
+            return NotFound(new { Error = "Sostenitore non trovato." });
         if (string.IsNullOrWhiteSpace(supporter.Email))
-            return BadRequest(new { Error = "Il supporter non ha un indirizzo email." });
+            return BadRequest(new { Error = "Il sostenitore non ha un indirizzo email." });
 
         string? inReplyTo = null;
         if (replyToId is not null)
@@ -482,7 +508,7 @@ public partial class ManageSupportersController(
         // Il messaggio è già partito: se l'archiviazione fallisce l'invio va comunque considerato riuscito.
         await dbContext.SaveChangesAsync(CancellationToken.None);
 
-        return PartialView("_EmailItem", new SupporterEmailItem(email.Id, email.Direction, now, subject, false));
+        return PartialView("_EmailItem", new SupporterEmailItem(email.Id, email.Direction, now, subject, false, files.Count > 0));
     }
 
     private const int MessageSubjectMaxLength = 500;
@@ -546,7 +572,8 @@ public partial class ManageSupportersController(
                     e.Direction,
                     e.Date ?? e.CreatedAt,
                     e.Subject,
-                    e.ReadAt != null))
+                    e.ReadAt != null,
+                    e.Attachments.Any(a => a.ContentId == null || e.HtmlBody == null || !e.HtmlBody.Contains("cid:" + a.ContentId))))
                 .ToListAsync(cancellationToken);
             model.SavedEmail = await dbContext.Supporters
                 .Where(s => s.Id == supporterId)

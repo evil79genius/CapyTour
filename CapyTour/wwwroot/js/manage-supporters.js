@@ -84,7 +84,7 @@
 
     const clusters = new L.MarkerClusterGroup({
         maxClusterRadius: CLUSTER_RADIUS_PX,
-        clusterLabel: cluster => cluster.getChildCount() + ' supporter',
+        clusterLabel: cluster => cluster.getChildCount() + ' sostenitori',
         chunkedLoading: true
     });
     map.addLayer(clusters);
@@ -274,7 +274,7 @@
         clusters.clearLayers();
         clusters.addLayers(located.map(e => e.marker));
 
-        const text = filtered.length === 1 ? '1 supporter' : filtered.length + ' supporter';
+        const text = filtered.length === 1 ? '1 sostenitore' : filtered.length + ' sostenitori';
         const onMap = f.unlocated || located.length === filtered.length ? '' : ' (' + located.length + ' con posizione sulla mappa)';
         statusBox.textContent = text + (hasFilters(f) ? ' corrispondono ai filtri' : ' in totale') + onMap + '.';
         statusBox.className = 'small text-muted';
@@ -310,8 +310,8 @@
         if (shown.length === 0) {
             const tr = el('tr');
             const td = el('td', 'text-muted', filtered.length === 0
-                ? 'Nessun supporter corrisponde ai filtri.'
-                : 'Nessun supporter nell\'area visibile della mappa: sposta o allontana la mappa.');
+                ? 'Nessun sostenitore corrisponde ai filtri.'
+                : 'Nessun sostenitore nell\'area visibile della mappa: sposta o allontana la mappa.');
             td.colSpan = 10;
             tr.append(td);
             resultsBody.append(tr);
@@ -319,7 +319,7 @@
 
         summaryBox.textContent = visible.length === 0
             ? ''
-            : 'Supporter ' + (first + 1) + '–' + (first + shown.length) + ' di ' + visible.length
+            : 'Sostenitori ' + (first + 1) + '–' + (first + shown.length) + ' di ' + visible.length
               + (unlocatedInput.checked ? ' senza posizione.' : ' nell\'area visibile della mappa.');
 
         renderPager(pages);
@@ -456,8 +456,8 @@
     function updateSelection() {
         const n = selected.size;
         selectionSummary.textContent = n === 0
-            ? 'Nessun supporter selezionato.'
-            : n === 1 ? '1 supporter selezionato.' : n + ' supporter selezionati.';
+            ? 'Nessun sostenitore selezionato.'
+            : n === 1 ? '1 sostenitore selezionato.' : n + ' sostenitori selezionati.';
         selectionClear.hidden = n === 0 || sending;
 
         // Casella dell'intestazione: tutti, alcuni o nessuno dei selezionabili della pagina.
@@ -532,7 +532,7 @@
 
         const templateName = templateInput.selectedOptions[0].textContent;
         const question = 'Inviare il modello «' + templateName + '» a '
-            + (recipients.length === 1 ? '1 supporter' : recipients.length + ' supporter')
+            + (recipients.length === 1 ? '1 sostenitore' : recipients.length + ' sostenitori')
             + '? Ognuno riceverà un messaggio separato.';
         if (!confirm(question)) return;
 
@@ -591,7 +591,7 @@
         const query = params.toString();
         history.replaceState(null, '', location.pathname + (query ? '?' + query : ''));
 
-        // Il pulsante "Nuovo supporter" riporta qui con la stessa ricerca.
+        // Il pulsante "Nuovo sostenitore" riporta qui con la stessa ricerca.
         for (const a of document.querySelectorAll('.js-keep-return'))
             a.href = withReturn(createUrl);
     }
@@ -704,7 +704,7 @@
             applyFilters({ fit: !initialView && fitInput.checked, keepPage: true });
         })
         .catch(() => {
-            statusBox.textContent = 'Impossibile caricare i supporter. Ricarica la pagina per riprovare.';
+            statusBox.textContent = 'Impossibile caricare i sostenitori. Ricarica la pagina per riprovare.';
             statusBox.className = 'small text-danger';
         });
 })();

@@ -163,7 +163,7 @@
         longitude.value = '';
         clearOsm();
         describeAbort?.abort();
-        setStatus('Posizione rimossa: il supporter non comparirà sulla mappa.', 'muted');
+        setStatus('Posizione rimossa: il sostenitore non comparirà sulla mappa.', 'muted');
     });
 
     const initialLat = parse(latitude.value);

@@ -1,7 +1,7 @@
 @using CapyData.Models
 @model SupporterEditViewModel
 @{
-    ViewData["Title"] = Model.IsNew ? "Nuovo supporter" : "Modifica supporter";
+    ViewData["Title"] = Model.IsNew ? "Nuovo sostenitore" : "Modifica sostenitore";
     var tagGroups = new[]
     {
         (Title: "Disponibilità", Tags: Model.AllTags.Where(t => t.Kind == TagKind.Offer).ToList()),
@@ -78,7 +78,7 @@
         <div class="mt-2">
             <label asp-for="NewTags" class="form-label"></label>
             <input asp-for="NewTags" class="form-control" placeholder="Separati da virgola, es. Orto condiviso, Bici" />
-            <div class="form-text">Vengono creati se non esistono già e assegnati a questo supporter.</div>
+            <div class="form-text">Vengono creati se non esistono già e assegnati a questo sostenitore.</div>
             <span asp-validation-for="NewTags" class="text-danger"></span>
         </div>
     </fieldset>
@@ -138,12 +138,12 @@
                     }
                     else if (string.IsNullOrWhiteSpace(Model.SavedEmail))
                     {
-                        <span class="small text-muted">— il supporter non ha un indirizzo email salvato</span>
+                        <span class="small text-muted">— il sostenitore non ha un indirizzo email salvato</span>
                     }
                 </button>
                 @if (Model.Emails.Count == 0)
                 {
-                    <div class="list-group-item text-muted email-empty">Nessuna email scambiata con questo supporter.</div>
+                    <div class="list-group-item text-muted email-empty">Nessuna email scambiata con questo sostenitore.</div>
                 }
                 @foreach (var email in Model.Emails)
                 {
@@ -156,15 +156,19 @@
     <div class="d-flex gap-2">
         <button type="submit" class="btn btn-primary">Salva</button>
         <a href="@(Model.ReturnUrl ?? Url.Action("Index"))" class="btn btn-outline-secondary">Annulla</a>
+        @if (!Model.IsNew)
+        {
+            <button type="submit" form="supporter-delete-form" class="btn btn-danger text-white">Elimina sostenitore</button>
+        }
     </div>
 </form>
 
 @if (!Model.IsNew)
 {
-    <form asp-action="Delete" asp-route-id="@Model.Id" method="post" class="mt-4 border-top pt-3"
-          onsubmit="return confirm('Eliminare definitivamente questo supporter?');">
+    @* Form separato (i form non possono essere annidati): il pulsante sopra lo invia tramite l'attributo form *@
+    <form asp-action="Delete" asp-route-id="@Model.Id" method="post" id="supporter-delete-form" class="d-none"
+          onsubmit="return confirm('Eliminare definitivamente questo sostenitore?');">
         <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
-        <button type="submit" class="btn btn-outline-danger btn-sm">Elimina supporter</button>
     </form>
 
     <div class="modal fade" id="emailComposer" tabindex="-1" data-bs-backdrop="static" aria-labelledby="email-composer-title">
@@ -219,6 +223,7 @@
                 data-supporter-id="@Model.Id"
                 data-email-url="@Url.Action("Email")"
                 data-read-url="@Url.Action("EmailRead")"
+                data-delete-attachment-url="@Url.Action("DeleteEmailAttachment")"
                 data-send-url="@Url.Action("SendMessage")"
                 data-max-attachments-size="@(15 * 1024 * 1024)"></script>
     }
