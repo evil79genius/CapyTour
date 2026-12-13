@@ -425,3 +425,5 @@ FodyWeavers.xsd
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
 /CapyTour/appsettings.Development.json
+/EmailWorker/package-lock.json
+/CapyTour/appsettings.Production.json
