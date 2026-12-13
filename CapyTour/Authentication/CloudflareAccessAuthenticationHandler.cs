@@ -1,8 +1,11 @@
-using CapyData;
+﻿using CapyData;
 using CapyData.Models;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -50,6 +53,18 @@ public class CloudflareAccessAuthenticationHandler(
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
+#if DEBUG
+        // SOLO DEBUG + Development + loopback: impersona l'utente indicato in DevAuth:Email (vedi DevelopmentAuthenticationBypass).
+        var devAuth = DevelopmentAuthenticationBypass.GetSettings(
+            Context.RequestServices.GetRequiredService<IConfiguration>(),
+            Context.RequestServices.GetRequiredService<IHostEnvironment>());
+        if (devAuth is not null && DevelopmentAuthenticationBypass.IsAllowed(Context))
+        {
+            Logger.LogDebug("Bypass di sviluppo: richiesta autenticata come {Email}.", devAuth.Email);
+            return await AuthenticateWithRetryAsync(devAuth.Email, devAuth.Roles);
+        }
+#endif
+
         var cloudflare = cloudflareOptions.Value;
         if (!cloudflare.IsConfigured)
             return AuthenticateResult.NoResult();
@@ -74,15 +89,19 @@ public class CloudflareAccessAuthenticationHandler(
             return AuthenticateResult.Fail("Token Cloudflare Access senza email.");
         }
 
-        email = email.Trim();
+        return await AuthenticateWithRetryAsync(email.Trim(), null);
+    }
 
+    /// <param name="roleOverride">Se indicato, ruoli da usare al posto di quelli del database (solo per il bypass di sviluppo).</param>
+    private async Task<AuthenticateResult> AuthenticateWithRetryAsync(string email, IReadOnlyList<string>? roleOverride)
+    {
         // Le prime richieste di un nuovo utente possono arrivare in parallelo: chi perde la corsa
         // alla registrazione riparte da zero e ritrova l'utente creato dall'altra richiesta.
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                var result = await AuthenticateEmailAsync(email);
+                var result = await AuthenticateEmailAsync(email, roleOverride);
                 if (result is not null)
                     return result;
             }
@@ -147,7 +166,7 @@ public class CloudflareAccessAuthenticationHandler(
     }
 
     /// <returns>Il risultato, oppure <c>null</c> se un conflitto di concorrenza richiede un nuovo tentativo.</returns>
-    private async Task<AuthenticateResult?> AuthenticateEmailAsync(string email)
+    private async Task<AuthenticateResult?> AuthenticateEmailAsync(string email, IReadOnlyList<string>? roleOverride)
     {
         Capybara? user;
         try
@@ -215,6 +234,9 @@ public class CloudflareAccessAuthenticationHandler(
             Logger.LogInformation("Utente {UserId} ({Email}) registrato come {Role} da {Ip}.", user.Id, email, HerdRoleNames.Rover, ip);
             roles = [HerdRoleNames.Rover];
         }
+
+        if (roleOverride is not null)
+            roles = [.. roleOverride];
 
         var claims = new List<Claim>
         {

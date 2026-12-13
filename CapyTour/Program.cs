@@ -154,6 +154,14 @@ public static class Program
 
         var app = builder.Build();
 
+#if DEBUG
+        if (DevelopmentAuthenticationBypass.GetSettings(app.Configuration, app.Environment) is { } devAuth)
+        {
+            Log.Warning("BYPASS DI AUTENTICAZIONE ATTIVO: le richieste dal loopback sono autenticate come {Email} (ruoli: {Roles}).",
+                devAuth.Email, devAuth.Roles is null ? "dal database" : string.Join(", ", devAuth.Roles));
+        }
+#endif
+
         var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
         var cancellationToken = lifetime.ApplicationStopping;
 

@@ -6,6 +6,12 @@
       "runtimeExecutable": "dotnet",
       "runtimeArgs": ["run", "--project", "CapyTour", "--no-launch-profile", "--", "--environment=Development", "--urls=http://localhost:5199"],
       "port": 5199
+    },
+    {
+      "name": "CapyTour (dev auth)",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "CapyTour", "--no-launch-profile", "--", "--environment=Development", "--urls=http://localhost:5198", "--DevAuth:Email=claude.dev@capytour.test", "--DevAuth:Roles=HerdLeader"],
+      "port": 5198
     }
   ]
 }
