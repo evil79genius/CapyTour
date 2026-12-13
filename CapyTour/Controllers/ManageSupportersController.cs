@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Text.RegularExpressions;
@@ -376,12 +377,16 @@ public partial class ManageSupportersController(
     /// <summary>
     /// Invia al supporter un'email scritta nella pagina di modifica (nuova oppure in risposta a
     /// <paramref name="replyToId"/>, un'email dello stesso supporter) e la archivia tra le sue email.
-    /// Il corpo è inviato così com'è: i segnaposto del nome valgono solo per i modelli.
+    /// Il corpo è inviato così com'è: i segnaposto del nome valgono solo per i modelli. Gli allegati, caricati
+    /// dal computer, vengono inviati e archiviati con l'email.
     /// Restituisce la riga dell'elenco delle email da aggiungere in cima.
     /// </summary>
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> SendMessage(int supporterId, string? subject, string? body, int? replyToId, CancellationToken cancellationToken)
+    [RequestSizeLimit(MaxSendMessageRequestSize)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxSendMessageRequestSize)]
+    public async Task<IActionResult> SendMessage(int supporterId, string? subject, string? body, int? replyToId,
+        List<IFormFile>? attachments, CancellationToken cancellationToken)
     {
         if (!emailSender.IsConfigured)
             return BadRequest(new { Error = "L'invio delle email non è configurato." });
@@ -393,6 +398,12 @@ public partial class ManageSupportersController(
             return BadRequest(new { Error = $"L'oggetto non può superare {MessageSubjectMaxLength} caratteri." });
         if (string.IsNullOrWhiteSpace(body) || string.IsNullOrWhiteSpace(CloudflareEmailSender.HtmlToText(body)))
             return BadRequest(new { Error = "Il testo è obbligatorio." });
+
+        attachments ??= [];
+        if (attachments.Sum(a => a.Length) > MaxMessageAttachmentsSize)
+            return BadRequest(new { Error = $"Gli allegati non possono superare in tutto {MaxMessageAttachmentsSize / 1024 / 1024} MB." });
+        if (attachments.Any(a => a.Length == 0))
+            return BadRequest(new { Error = "Un allegato è vuoto." });
 
         var supporter = await dbContext.Supporters
             .AsNoTracking()
@@ -417,11 +428,24 @@ public partial class ManageSupportersController(
             inReplyTo = original.MessageId;
         }
 
+        var files = new List<OutgoingAttachment>(attachments.Count);
+        foreach (var attachment in attachments)
+        {
+            using var stream = new MemoryStream((int)attachment.Length);
+            await attachment.CopyToAsync(stream, cancellationToken);
+            files.Add(new OutgoingAttachment(
+                AttachmentFileName(attachment.FileName),
+                string.IsNullOrWhiteSpace(attachment.ContentType) || attachment.ContentType.Length > 255
+                    ? "application/octet-stream"
+                    : attachment.ContentType,
+                stream.ToArray()));
+        }
+
         var address = supporter.Email.Trim();
         string? messageId;
         try
         {
-            messageId = await emailSender.SendAsync(address, supporter.Name, subject, body, cancellationToken);
+            messageId = await emailSender.SendAsync(address, supporter.Name, subject, body, cancellationToken, files, inReplyTo);
         }
         catch (EmailSendingException ex)
         {
@@ -444,6 +468,16 @@ public partial class ManageSupportersController(
             CreatedAt = now,
         };
         email.Recipients.Add(new EmailRecipient { Kind = EmailRecipientKind.To, Address = address, Name = supporter.Name });
+        foreach (var file in files)
+        {
+            email.Attachments.Add(new EmailAttachment
+            {
+                FileName = file.FileName,
+                ContentType = file.ContentType,
+                Size = file.Content.LongLength,
+                Content = file.Content,
+            });
+        }
         dbContext.Emails.Add(email);
         // Il messaggio è già partito: se l'archiviazione fallisce l'invio va comunque considerato riuscito.
         await dbContext.SaveChangesAsync(CancellationToken.None);
@@ -452,6 +486,28 @@ public partial class ManageSupportersController(
     }
 
     private const int MessageSubjectMaxLength = 500;
+
+    /// <summary>
+    /// Totale degli allegati di un'email scritta a mano: in base64 crescono di circa un terzo e devono stare,
+    /// con il testo, nel limite di Cloudflare (<see cref="CloudflareEmailSender.MaxMessageSize"/>).
+    /// </summary>
+    private const long MaxMessageAttachmentsSize = 15L * 1024 * 1024;
+
+    /// <summary>Richiesta di invio: allegati più testo e margine per la codifica multipart.</summary>
+    private const long MaxSendMessageRequestSize = MaxMessageAttachmentsSize + 5L * 1024 * 1024;
+
+    /// <summary>Nome dell'allegato senza percorso, nei limiti della colonna (255 caratteri, estensione salvata).</summary>
+    private static string AttachmentFileName(string? fileName)
+    {
+        var name = Path.GetFileName(fileName?.Replace('\\', '/') ?? "").Trim();
+        name = new string(name.Where(c => !char.IsControl(c)).ToArray());
+        if (name.Length == 0)
+            return "allegato";
+        if (name.Length <= 255)
+            return name;
+        var extension = Path.GetExtension(name);
+        return extension.Length < 50 ? name[..(255 - extension.Length)] + extension : name[..255];
+    }
 
     /// <summary>Segnaposto del nome nel corpo del modello: {{nome}} o {{name}}, senza distinzione di maiuscole.</summary>
     [GeneratedRegex(@"\{\{(?:nome|name)\}\}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

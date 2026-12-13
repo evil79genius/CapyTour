@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -42,6 +43,9 @@ public class CloudflareEmailSendingOptions
 /// <summary>Invio non riuscito: <see cref="Exception.Message"/> è adatto a essere mostrato all'utente.</summary>
 public class EmailSendingException(string message, Exception? inner = null) : Exception(message, inner);
 
+/// <summary>Allegato di un'email da inviare.</summary>
+public sealed record OutgoingAttachment(string FileName, string ContentType, byte[] Content);
+
 /// <summary>Invia un'email a un singolo destinatario tramite l'API REST di Cloudflare Email Sending.</summary>
 public partial class CloudflareEmailSender(
     HttpClient httpClient,
@@ -54,8 +58,20 @@ public partial class CloudflareEmailSender(
 
     public string? FromName => string.IsNullOrWhiteSpace(options.Value.FromName) ? null : options.Value.FromName;
 
+    /// <summary>
+    /// Dimensione massima del messaggio accettata da Cloudflare, allegati compresi (che viaggiano in base64,
+    /// circa un terzo più grandi).
+    /// </summary>
+    public const long MaxMessageSize = 25L * 1024 * 1024;
+
+    /// <param name="attachments">Allegati (facoltativi).</param>
+    /// <param name="inReplyTo">
+    /// Message-ID del messaggio a cui si risponde (facoltativo): diventa le intestazioni In-Reply-To e References,
+    /// così il client del destinatario raggruppa la risposta con la conversazione.
+    /// </param>
     /// <returns>Il Message-ID restituito da Cloudflare, se presente.</returns>
-    public async Task<string?> SendAsync(string toAddress, string? toName, string subject, string html, CancellationToken cancellationToken)
+    public async Task<string?> SendAsync(string toAddress, string? toName, string subject, string html, CancellationToken cancellationToken,
+        IReadOnlyList<OutgoingAttachment>? attachments = null, string? inReplyTo = null)
     {
         var settings = options.Value;
         if (!settings.IsConfigured)
@@ -69,6 +85,12 @@ public partial class CloudflareEmailSender(
             Html = html,
             Text = HtmlToText(html),
             ReplyTo = string.IsNullOrWhiteSpace(settings.ReplyTo) ? null : settings.ReplyTo,
+            Attachments = attachments is { Count: > 0 }
+                ? attachments.Select(a => new Attachment(Convert.ToBase64String(a.Content), a.FileName, a.ContentType, "attachment")).ToArray()
+                : null,
+            Headers = FormatMessageId(inReplyTo) is { } reference
+                ? new Dictionary<string, string> { ["In-Reply-To"] = reference, ["References"] = reference }
+                : null,
         };
 
         using var message = new HttpRequestMessage(HttpMethod.Post,
@@ -110,6 +132,15 @@ public partial class CloudflareEmailSender(
         }
     }
 
+    /// <summary>Message-ID tra parentesi angolari, come vuole l'intestazione; null se mancante o non utilizzabile.</summary>
+    private static string? FormatMessageId(string? messageId)
+    {
+        var id = messageId?.Trim().TrimStart('<').TrimEnd('>').Trim();
+        if (string.IsNullOrEmpty(id) || id.Length > 900 || id.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c is '<' or '>'))
+            return null;
+        return $"<{id}>";
+    }
+
     private static string Describe(HttpStatusCode status, string? error) => error switch
     {
         "email.sending.error.recipient_suppressed" => "destinatario soppresso (rimbalzi o segnalazioni precedenti).",
@@ -117,6 +148,7 @@ public partial class CloudflareEmailSender(
         "email.sending.error.recipient_plan_restricted" => "destinatario non verificato (limite del piano Cloudflare).",
         "email.sending.error.throttled" => "troppi invii, riprova più tardi.",
         "email.sending.error.email.invalid" => "indirizzo o messaggio non valido.",
+        "email.sending.error.email.too_big" => "messaggio troppo grande (allegati compresi).",
         _ when status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => "token Cloudflare non valido o senza permessi.",
         _ when status == HttpStatusCode.TooManyRequests => "troppi invii, riprova più tardi.",
         null => $"errore HTTP {(int)status}.",
@@ -159,7 +191,15 @@ public partial class CloudflareEmailSender(
         [JsonPropertyName("html")] public required string Html { get; init; }
         [JsonPropertyName("text")] public string? Text { get; init; }
         [JsonPropertyName("reply_to")] public string? ReplyTo { get; init; }
+        [JsonPropertyName("attachments")] public Attachment[]? Attachments { get; init; }
+        [JsonPropertyName("headers")] public Dictionary<string, string>? Headers { get; init; }
     }
+
+    private sealed record Attachment(
+        [property: JsonPropertyName("content")] string Content,
+        [property: JsonPropertyName("filename")] string FileName,
+        [property: JsonPropertyName("type")] string Type,
+        [property: JsonPropertyName("disposition")] string Disposition);
 
     private sealed class ApiResponse
     {

@@ -8,6 +8,7 @@
     const emailUrl = script.dataset.emailUrl;
     const readUrl = script.dataset.readUrl;
     const sendUrl = script.dataset.sendUrl;
+    const maxAttachmentsSize = Number(script.dataset.maxAttachmentsSize);
 
     const section = document.getElementById('supporter-emails');
     if (!section)
@@ -227,7 +228,61 @@
     const emailList = section.querySelector('.email-list');
     const composeButton = section.querySelector('.email-compose');
     const editorOptions = CapyEmailEditor.options('#compose-body', '#compose-body-toolbar');
+    const attachmentInput = document.getElementById('compose-attachments');
+    const attachmentList = document.getElementById('compose-attachment-list');
     let replyToId = null;
+    let attachments = [];
+
+    const attachmentsSize = () => attachments.reduce((total, file) => total + file.size, 0);
+
+    const renderAttachments = () => {
+        attachmentList.replaceChildren();
+        attachmentList.classList.toggle('d-none', attachments.length === 0);
+        attachments.forEach((file, index) => {
+            const li = element('li', 'list-group-item d-flex align-items-center gap-2 py-1');
+            const name = element('span', 'text-truncate', file.name);
+            name.title = file.name;
+            const remove = element('button', 'btn btn-link btn-sm text-danger ms-auto px-1 compose-attachment-remove');
+            remove.type = 'button';
+            remove.dataset.index = index;
+            remove.title = `Togli ${file.name}`;
+            remove.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708" /></svg>';
+            remove.append(element('span', 'visually-hidden', `Togli ${file.name}`));
+            li.append(name, element('span', 'text-muted small text-nowrap', formatSize(file.size)), remove);
+            attachmentList.append(li);
+        });
+        if (attachments.length > 1) {
+            const total = element('li', 'list-group-item py-1 small text-muted text-end',
+                `${attachments.length} allegati, ${formatSize(attachmentsSize())} in tutto`);
+            attachmentList.append(total);
+        }
+        const tooBig = attachmentsSize() > maxAttachmentsSize;
+        attachmentList.classList.toggle('border-danger', tooBig);
+        if (tooBig)
+            showComposeError(`Gli allegati superano il limite di ${formatSize(maxAttachmentsSize)} in tutto: togline qualcuno.`);
+        else if (composeError.dataset.attachments === 'true')
+            showComposeError('');
+        composeError.dataset.attachments = tooBig ? 'true' : 'false';
+    };
+
+    attachmentInput.addEventListener('change', () => {
+        for (const file of attachmentInput.files) {
+            const duplicate = attachments.some(a => a.name === file.name && a.size === file.size && a.lastModified === file.lastModified);
+            if (!duplicate && file.size > 0)
+                attachments.push(file);
+        }
+        // Svuotato, così si possono aggiungere altri file (anche lo stesso dopo averlo tolto).
+        attachmentInput.value = '';
+        renderAttachments();
+    });
+
+    attachmentList.addEventListener('click', event => {
+        const remove = event.target.closest('.compose-attachment-remove');
+        if (!remove)
+            return;
+        attachments.splice(Number(remove.dataset.index), 1);
+        renderAttachments();
+    });
 
     const showComposeError = message => {
         composeError.textContent = message;
@@ -278,7 +333,10 @@
         composerTitle.textContent = title;
         subjectInput.value = subject;
         bodyElement.innerHTML = html;
+        attachments = [];
+        attachmentInput.value = '';
         showComposeError('');
+        renderAttachments();
         sendButton.disabled = false;
         composer.show();
         tinymce.init(editorOptions).then(([editor]) => {
@@ -324,20 +382,26 @@
             return;
         }
 
+        if (attachmentsSize() > maxAttachmentsSize) {
+            renderAttachments();
+            return;
+        }
+
         sendButton.disabled = true;
         showComposeError('');
         try {
-            const body = new URLSearchParams({
-                supporterId,
-                subject,
-                body: html,
-                __RequestVerificationToken: antiforgeryToken,
-            });
+            const body = new FormData();
+            body.append('supporterId', supporterId);
+            body.append('subject', subject);
+            body.append('body', html);
+            body.append('__RequestVerificationToken', antiforgeryToken);
             if (replyToId)
                 body.append('replyToId', replyToId);
+            for (const file of attachments)
+                body.append('attachments', file, file.name);
             const response = await fetch(sendUrl, { method: 'POST', body });
             if (!response.ok) {
-                let message = 'Invio non riuscito.';
+                let message = response.status === 413 ? 'Invio non riuscito: allegati troppo grandi.' : 'Invio non riuscito.';
                 try {
                     const result = await response.json();
                     if (result.error)

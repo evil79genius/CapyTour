@@ -188,6 +188,12 @@
                         <div id="compose-body-toolbar" class="sticky-top"></div>
                         <div id="compose-body" class="form-control bg-white" style="min-height: 600px; cursor: text;"></div>
                     </div>
+                    <div class="mb-3">
+                        <label for="compose-attachments" class="form-label">Allegati</label>
+                        <input id="compose-attachments" type="file" class="form-control" multiple />
+                        <div class="form-text" id="compose-attachments-help">Si possono aggiungere più file, anche in più volte: fino a 15 MB in tutto.</div>
+                        <ul id="compose-attachment-list" class="list-group mt-2 d-none" aria-live="polite"></ul>
+                    </div>
                     <div id="compose-error" class="alert alert-danger d-none" role="alert"></div>
                 </div>
                 <div class="modal-footer">
@@ -213,6 +219,7 @@
                 data-supporter-id="@Model.Id"
                 data-email-url="@Url.Action("Email")"
                 data-read-url="@Url.Action("EmailRead")"
-                data-send-url="@Url.Action("SendMessage")"></script>
+                data-send-url="@Url.Action("SendMessage")"
+                data-max-attachments-size="@(15 * 1024 * 1024)"></script>
     }
 }
