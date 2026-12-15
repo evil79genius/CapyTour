@@ -35,7 +35,7 @@ public class EmailsController(
     public async Task<IActionResult> Index(EmailSearchViewModel model, CancellationToken cancellationToken)
     {
         ModelState.Clear();
-        model.AllTags = await LoadTagsAsync(cancellationToken);
+        model.AllTags = await dbContext.LoadManagedTagsAsync(cancellationToken);
         model.AllRegions = await LoadRegionsAsync(cancellationToken);
         ViewData["Message"] = TempData[MessageKey];
         return View(model);
@@ -69,10 +69,10 @@ public class EmailsController(
             })
             .ToListAsync(cancellationToken);
 
-        var tags = await LoadTagsAsync(cancellationToken);
+        var tags = await dbContext.LoadManagedTagsAsync(cancellationToken);
         return Ok(new
         {
-            tags = tags.Select(t => new { t.Id, t.Name, Kind = t.Kind.ToString().ToLowerInvariant() }),
+            tags = tags.ToJson(),
             regions = ItalianRegions.All.Select(r => new { r.Id, r.Name }),
             supporters,
             conversations = all.Select(c => new
@@ -145,7 +145,7 @@ public class EmailsController(
             ReplySupporter = replySupporter,
             EmailSendingConfigured = emailSender.IsConfigured,
             ReturnUrl = IsIndexUrl(returnUrl) ? returnUrl : null,
-            AllTags = await LoadTagsAsync(cancellationToken),
+            AllTags = await dbContext.LoadManagedTagsAsync(cancellationToken),
             AllRegions = await LoadRegionsAsync(cancellationToken),
         };
         ViewData["Message"] = TempData[MessageKey];
@@ -361,14 +361,6 @@ public class EmailsController(
         return url!.StartsWith(page, StringComparison.OrdinalIgnoreCase)
                && (url.Length == page.Length || url[page.Length] is '?' or '#');
     }
-
-    private async Task<List<ManagedTag>> LoadTagsAsync(CancellationToken cancellationToken) =>
-        await dbContext.Tags
-            .AsNoTracking()
-            .OrderBy(t => t.Kind)
-            .ThenBy(t => t.Name)
-            .Select(t => new ManagedTag(t.Id, t.Name, t.Kind, t.Supporters.Count))
-            .ToListAsync(cancellationToken);
 
     private async Task<List<ManagedRegion>> LoadRegionsAsync(CancellationToken cancellationToken) =>
         await dbContext.Regions

@@ -8,8 +8,12 @@ using System.Linq;
 
 namespace CapyTour.Models;
 
+/// <summary>Tipologia di tag: i tag sono presentati raggruppati per tipologia.</summary>
+/// <param name="FreeAdd">Se si possono creare nuovi tag della tipologia digitandone il nome.</param>
+public record ManagedTagKind(int Id, string Description, bool FreeAdd);
+
 /// <summary>Tag selezionabile nei form di gestione, con il numero di supporter a cui è associato.</summary>
-public record ManagedTag(int Id, string Name, TagKind Kind, int SupporterCount);
+public record ManagedTag(int Id, string Name, ManagedTagKind Kind, int SupporterCount);
 
 /// <summary>Regione selezionabile nei filtri, con il numero di supporter che vi si trovano.</summary>
 public record ManagedRegion(int Id, string Name, int SupporterCount);
@@ -209,10 +213,11 @@ public class SupporterEditViewModel : IValidatableObject
     /// <summary>Tag esistenti assegnati.</summary>
     public List<int> TagIds { get; set; } = [];
 
-    /// <summary>Nomi di nuovi tag da creare (se non esistono già) e assegnare, separati da virgola.</summary>
-    [StringLength(1000)]
-    [Display(Name = "Nuovi tag")]
-    public string? NewTags { get; set; }
+    /// <summary>
+    /// Nomi di nuovi tag da creare (se non esistono già) e assegnare, separati da virgola, per id della tipologia:
+    /// considerati solo per le tipologie che lo consentono (<see cref="ManagedTagKind.FreeAdd"/>).
+    /// </summary>
+    public Dictionary<int, string?> NewTags { get; set; } = [];
 
     [ValidateNever]
     public DateTimeOffset? CreatedAt { get; set; }
@@ -229,6 +234,9 @@ public class SupporterEditViewModel : IValidatableObject
 
     [ValidateNever]
     public IReadOnlyList<ManagedTag> AllTags { get; set; } = [];
+
+    [ValidateNever]
+    public IReadOnlyList<ManagedTagKind> AllTagKinds { get; set; } = [];
 
     /// <summary>Email scambiate con il supporter, dalla più recente.</summary>
     [ValidateNever]
@@ -253,9 +261,12 @@ public class SupporterEditViewModel : IValidatableObject
     public static string? FormatCoordinate(double? value) =>
         value?.ToString("0.#######", CultureInfo.InvariantCulture);
 
-    /// <summary>Nomi dei nuovi tag, ripuliti e senza duplicati (a meno di maiuscole/minuscole).</summary>
-    public IReadOnlyList<string> ParseNewTags() =>
-        (NewTags ?? "")
+    /// <summary>Nomi dei nuovi tag di una tipologia, ripuliti e senza duplicati (a meno di maiuscole/minuscole).</summary>
+    public IReadOnlyList<string> ParseNewTags(int tagKindId) =>
+        ParseTagNames(NewTags.GetValueOrDefault(tagKindId));
+
+    private static List<string> ParseTagNames(string? names) =>
+        (names ?? "")
             .Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(n => string.Join(' ', n.Split(' ', StringSplitOptions.RemoveEmptyEntries)))
             .Where(n => n.Length > 0)
@@ -306,12 +317,14 @@ public class SupporterEditViewModel : IValidatableObject
             }
         }
 
-        var tooLong = ParseNewTags().FirstOrDefault(n => n.Length > MaxTagNameLength);
-        if (tooLong is not null)
+        foreach (var (tagKindId, names) in NewTags)
         {
-            yield return new ValidationResult(
-                $"Il nome di un tag non può superare {MaxTagNameLength} caratteri.",
-                [nameof(NewTags)]);
+            if (ParseTagNames(names).Any(n => n.Length > MaxTagNameLength))
+            {
+                yield return new ValidationResult(
+                    $"Il nome di un tag non può superare {MaxTagNameLength} caratteri.",
+                    [$"{nameof(NewTags)}[{tagKindId}]"]);
+            }
         }
     }
 }

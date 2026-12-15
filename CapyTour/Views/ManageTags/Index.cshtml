@@ -1,0 +1,67 @@
+@model IReadOnlyList<TagKindSection>
+@{
+    ViewData["Title"] = "Tag";
+}
+
+@* Icone usate dalla pagina e dalle sezioni/tag aggiunti dal browser (<svg class="icon"><use href="#icon-..."/></svg>). *@
+<svg xmlns="http://www.w3.org/2000/svg" class="d-none">
+    <symbol id="icon-pencil" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M11.5 1.75l2.75 2.75L5 13.75 1.75 14.25 2.25 11z" /><path d="M9.75 3.5l2.75 2.75" />
+    </symbol>
+    <symbol id="icon-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2.5 8.5l3.75 3.5L13.5 4" />
+    </symbol>
+    <symbol id="icon-undo" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3.5 5.5A5.25 5.25 0 1 1 2.75 9.5" /><path d="M3.5 1.75v3.75h3.75" />
+    </symbol>
+    <symbol id="icon-trash" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 4h12" /><path d="M6 4V2.25h4V4" /><path d="M3.5 4l.75 10h7.5l.75-10" /><path d="M6.5 7v4.5M9.5 7v4.5" />
+    </symbol>
+    <symbol id="icon-grip" viewBox="0 0 16 16" fill="currentColor">
+        <circle cx="5.5" cy="3" r="1.25" /><circle cx="10.5" cy="3" r="1.25" />
+        <circle cx="5.5" cy="8" r="1.25" /><circle cx="10.5" cy="8" r="1.25" />
+        <circle cx="5.5" cy="13" r="1.25" /><circle cx="10.5" cy="13" r="1.25" />
+    </symbol>
+</svg>
+
+<h1>Tag</h1>
+<p class="text-muted">
+    Le modifiche hanno effetto immediato. Trascina una sezione per cambiare l'ordine delle tipologie
+    e un tag in un'altra sezione per cambiarne la tipologia.
+</p>
+
+@Html.AntiForgeryToken()
+
+<div id="tag-kinds">
+    @foreach (var kind in Model)
+    {
+        <partial name="_KindSection" model="kind" />
+    }
+</div>
+
+<form class="card card-body mt-4" id="add-kind-form" autocomplete="off">
+    <label for="new-kind-description" class="form-label fw-semibold">Nuova tipologia</label>
+    <div class="input-group" style="max-width: 32rem;">
+        <input id="new-kind-description" class="form-control" maxlength="100" placeholder="Nome della tipologia" required />
+        <button type="submit" class="btn btn-primary">Aggiungi tipologia</button>
+    </div>
+    <div class="form-text">Viene aggiunta in fondo; non consente di creare tag dalla modifica dei sostenitori finché non lo si abilita.</div>
+</form>
+
+<div id="manage-tags-message" class="alert alert-danger alert-dismissible position-fixed bottom-0 end-0 m-3 shadow" style="z-index: 1080; max-width: 28rem;" role="alert" hidden>
+    <span class="js-message-text"></span>
+    <button type="button" class="btn-close js-message-close" aria-label="Chiudi"></button>
+</div>
+
+@section Scripts {
+    <script src="~/js/manage-tags.js" asp-append-version="true"
+            data-add-kind-url="@Url.Action("AddKind")"
+            data-rename-kind-url="@Url.Action("RenameKind")"
+            data-set-free-add-url="@Url.Action("SetFreeAdd")"
+            data-delete-kind-url="@Url.Action("DeleteKind")"
+            data-reorder-kinds-url="@Url.Action("ReorderKinds")"
+            data-add-tag-url="@Url.Action("AddTag")"
+            data-rename-tag-url="@Url.Action("RenameTag")"
+            data-move-tag-url="@Url.Action("MoveTag")"
+            data-delete-tag-url="@Url.Action("DeleteTag")"></script>
+}

@@ -1,6 +1,6 @@
 // Gestione supporter: filtri, mappa (Leaflet.markercluster) ed elenco paginato, tutti nel browser.
 // - I supporter vengono caricati una sola volta; ogni modifica dei filtri aggiorna subito mappa ed elenco.
-// - Regioni: basta una di quelle scelte. Tag: tra tag dello stesso tipo (disponibilità, altri) vale "or",
+// - Regioni: basta una di quelle scelte. Tag: tra tag della stessa tipologia vale "or",
 //   tra tipi diversi "and"; regioni e tag devono valere insieme.
 // - L'elenco contiene solo i supporter i cui pin sono nell'area visibile della mappa ed è paginato;
 //   a richiesta elenca invece solo quelli senza posizione, nascondendo la mappa.
@@ -164,6 +164,7 @@
     // ---------------------------------------------------------------- dati
 
     let tagsById = new Map();
+    let tagKinds = [];     // tipologie dei tag ({ id, description, freeAdd }), nell'ordine in cui presentarle
     let regionsById = new Map();
     let entries = [];      // { supporter, marker|null, search }
     let filtered = [];     // entries che rispettano i filtri
@@ -171,10 +172,10 @@
     const selected = new Set(); // id dei supporter selezionati per l'invio
     let sending = false;
 
-    function tagNames(s, kind) {
+    function tagNames(s, kindId) {
         return s.tagIds
             .map(id => tagsById.get(id))
-            .filter(t => t && (!kind || t.kind === kind))
+            .filter(t => t && (kindId === undefined || t.kindId === kindId))
             .map(t => t.name);
     }
 
@@ -196,12 +197,12 @@
         if (s.email) row('Email', link('mailto:' + s.email, s.email));
         if (s.phone) row('Telefono', link('tel:' + s.phone, s.phone));
         if (s.url) row('URL', urlNode(s.url));
-        const offers = tagNames(s, 'offer').map(name => name.toLowerCase());
-        if (offers.length) row('Offre', offers.join(', '));
+        for (const kind of tagKinds) {
+            const names = tagNames(s, kind.id);
+            if (names.length) row(kind.description, names.join(', '));
+        }
         if (s.otherOffer) row('Altro', s.otherOffer);
         if (s.regionId) row('Regione', regionName(s));
-        const custom = tagNames(s, 'custom');
-        if (custom.length) row('Tag', custom.join(', '));
         if (s.address) row('Indirizzo', s.address);
         if (s.plannedVisits.length) row(s.plannedVisits.length === 1 ? 'Visita programmata' : 'Visite programmate',
             s.plannedVisits.map(formatVisit).join(', '));
@@ -708,6 +709,7 @@
         })
         .then(data => {
             tagsById = new Map(data.tags.map(t => [t.id, t]));
+            tagKinds = data.kinds;
             regionsById = new Map(data.regions.map(r => [r.id, r]));
             entries = data.supporters.map(s => {
                 const located = Number.isFinite(s.latitude) && Number.isFinite(s.longitude);

@@ -15,6 +15,7 @@ public class CapyDbContext : IdentityDbContext<Capybara, HerdRole, int>
 
     public DbSet<Supporter> Supporters => Set<Supporter>();
     public DbSet<Tag> Tags => Set<Tag>();
+    public DbSet<TagKind> TagKinds => Set<TagKind>();
     public DbSet<Region> Regions => Set<Region>();
     public DbSet<EmailTemplate> EmailTemplates => Set<EmailTemplate>();
     public DbSet<Visit> Visits => Set<Visit>();
@@ -86,9 +87,19 @@ public class CapyDbContext : IdentityDbContext<Capybara, HerdRole, int>
         {
             entity.ToTable("Tags");
             entity.Property(t => t.Name).HasMaxLength(100).IsRequired();
-            entity.Property(t => t.Code).HasMaxLength(20);
-            entity.HasIndex(t => t.Name).IsUnique();
-            entity.HasIndex(t => t.Code).IsUnique();
+            entity.HasIndex(t => new { t.TagKindId, t.Name }).IsUnique();
+            entity.HasOne(t => t.TagKind)
+                .WithMany(k => k.Tags)
+                .HasForeignKey(t => t.TagKindId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<TagKind>(entity =>
+        {
+            entity.ToTable("TagKinds");
+            entity.Property(k => k.Description).HasMaxLength(100).IsRequired();
+            entity.HasIndex(k => k.Description).IsUnique();
+            entity.HasIndex(k => k.Order);
         });
 
         builder.Entity<EmailTemplate>(entity =>

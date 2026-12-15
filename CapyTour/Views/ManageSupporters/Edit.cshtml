@@ -2,11 +2,11 @@
 @model SupporterEditViewModel
 @{
     ViewData["Title"] = Model.IsNew ? "Nuovo sostenitore" : "Modifica sostenitore";
-    var tagGroups = new[]
-    {
-        (Title: "Disponibilità", Tags: Model.AllTags.Where(t => t.Kind == TagKind.Offer).ToList()),
-        (Title: "Altri tag", Tags: Model.AllTags.Where(t => t.Kind == TagKind.Custom).ToList()),
-    }.Where(g => g.Tags.Count > 0).ToList();
+    // Tutte le tipologie di tag: quelle senza tag compaiono solo se se ne possono aggiungere di nuovi.
+    var tagGroups = Model.AllTagKinds
+        .Select(k => (Kind: k, Tags: Model.AllTags.Where(t => t.Kind.Id == k.Id).ToList()))
+        .Where(g => g.Tags.Count > 0 || g.Kind.FreeAdd)
+        .ToList();
     var italian = System.Globalization.CultureInfo.GetCultureInfo("it-IT");
 }
 
@@ -145,25 +145,42 @@
 
     <fieldset class="mb-4">
         <legend class="h5">Tag</legend>
+        @if (tagGroups.Count == 0)
+        {
+            <p class="text-muted">Nessun tag disponibile.</p>
+        }
         @foreach (var group in tagGroups)
         {
-            <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
-                <span class="small text-muted me-1">@group.Title:</span>
-                @foreach (var tag in group.Tags)
+            var newTagsKey = $"NewTags[{group.Kind.Id}]";
+            var newTagsId = $"new-tags-{group.Kind.Id}";
+            <div class="mb-3">
+                <div class="d-flex flex-wrap align-items-center gap-1">
+                    <span class="small text-muted me-1">@group.Kind.Description:</span>
+                    @foreach (var tag in group.Tags)
+                    {
+                        var id = "tag-" + tag.Id;
+                        <input type="checkbox" class="btn-check" name="TagIds" id="@id" value="@tag.Id" autocomplete="off"
+                               checked="@Model.TagIds.Contains(tag.Id)" />
+                        <label class="btn btn-sm btn-outline-primary" for="@id">@tag.Name</label>
+                    }
+                </div>
+                @if (group.Kind.FreeAdd)
                 {
-                    var id = "tag-" + tag.Id;
-                    <input type="checkbox" class="btn-check" name="TagIds" id="@id" value="@tag.Id" autocomplete="off"
-                           checked="@Model.TagIds.Contains(tag.Id)" />
-                    <label class="btn btn-sm btn-outline-primary" for="@id">@tag.Name</label>
+                    var error = ViewData.ModelState[newTagsKey]?.Errors.FirstOrDefault()?.ErrorMessage;
+                    <div class="mt-1">
+                        <label for="@newTagsId" class="visually-hidden">Nuovi tag (@group.Kind.Description)</label>
+                        <input id="@newTagsId" name="@newTagsKey" value="@Model.NewTags.GetValueOrDefault(group.Kind.Id)"
+                               class="form-control form-control-sm" maxlength="1000"
+                               placeholder="Nuovi tag, separati da virgola, es. Orto condiviso, Bici" />
+                        <span class="small text-danger">@error</span>
+                    </div>
                 }
             </div>
         }
-        <div class="mt-2">
-            <label asp-for="NewTags" class="form-label"></label>
-            <input asp-for="NewTags" class="form-control" placeholder="Separati da virgola, es. Orto condiviso, Bici" />
-            <div class="form-text">Vengono creati se non esistono già e assegnati a questo sostenitore.</div>
-            <span asp-validation-for="NewTags" class="text-danger"></span>
-        </div>
+        @if (tagGroups.Any(g => g.Kind.FreeAdd))
+        {
+            <div class="form-text">I nuovi tag vengono creati se non esistono già e assegnati a questo sostenitore.</div>
+        }
     </fieldset>
 
     <fieldset class="mb-4">

@@ -521,28 +521,49 @@ namespace CapySQLServer.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<string>("Code")
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)");
-
-                    b.Property<int>("Kind")
-                        .HasColumnType("int");
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<int>("TagKindId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("Code")
-                        .IsUnique()
-                        .HasFilter("[Code] IS NOT NULL");
-
-                    b.HasIndex("Name")
+                    b.HasIndex("TagKindId", "Name")
                         .IsUnique();
 
                     b.ToTable("Tags", (string)null);
+                });
+
+            modelBuilder.Entity("CapyData.Models.TagKind", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool>("FreeAdd")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Description")
+                        .IsUnique();
+
+                    b.HasIndex("Order");
+
+                    b.ToTable("TagKinds", (string)null);
                 });
 
             modelBuilder.Entity("CapyData.Models.Visit", b =>
@@ -749,6 +770,17 @@ namespace CapySQLServer.Migrations
                     b.Navigation("Region");
                 });
 
+            modelBuilder.Entity("CapyData.Models.Tag", b =>
+                {
+                    b.HasOne("CapyData.Models.TagKind", "TagKind")
+                        .WithMany("Tags")
+                        .HasForeignKey("TagKindId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("TagKind");
+                });
+
             modelBuilder.Entity("CapyData.Models.Visit", b =>
                 {
                     b.HasOne("CapyData.Models.Supporter", "Supporter")
@@ -843,6 +875,11 @@ namespace CapySQLServer.Migrations
                     b.Navigation("Emails");
 
                     b.Navigation("PlannedVisits");
+                });
+
+            modelBuilder.Entity("CapyData.Models.TagKind", b =>
+                {
+                    b.Navigation("Tags");
                 });
 #pragma warning restore 612, 618
         }

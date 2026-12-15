@@ -3,34 +3,28 @@ using System.Collections.Generic;
 namespace CapyData.Models;
 
 /// <summary>
-/// Etichetta associabile ai supporter. Alcune sono predefinite (vitto, alloggio, ...),
-/// altre potranno essere definite liberamente.
+/// Etichetta associabile ai supporter, appartenente a una tipologia (<see cref="TagKind"/>).
+/// Il nome è unico all'interno della tipologia.
 /// </summary>
 public class Tag
 {
+    /// <summary>Id del tag "vitto", assegnato dal modulo pubblico a chi offre vitto.</summary>
+    public const int FoodId = 1;
+
+    /// <summary>Id del tag "alloggio", assegnato dal modulo pubblico a chi offre alloggio.</summary>
+    public const int LodgingId = 2;
+
+    /// <summary>Indica se il tag è usato dal modulo pubblico (vitto, alloggio) e quindi non può essere eliminato.</summary>
+    public static bool IsProtected(int id) => id is FoodId or LodgingId;
+
     public int Id { get; set; }
 
     /// <summary>Nome mostrato all'utente.</summary>
     public required string Name { get; set; }
 
-    /// <summary>
-    /// Codice stabile dei tag predefiniti (es. "food", "lodging"), usato dall'applicazione per riconoscerli.
-    /// Null per i tag definiti liberamente.
-    /// </summary>
-    public string? Code { get; set; }
-
-    public TagKind Kind { get; set; }
+    /// <summary>Tipologia del tag.</summary>
+    public int TagKindId { get; set; }
+    public TagKind TagKind { get; set; } = null!;
 
     public ICollection<Supporter> Supporters { get; set; } = [];
-}
-
-public enum TagKind
-{
-    /// <summary>Forma di supporto offerta (vitto, alloggio).</summary>
-    Offer = 1,
-
-    // 2 era la regione, ora nella tabella Regions: il valore non va riutilizzato.
-
-    /// <summary>Tag definito liberamente.</summary>
-    Custom = 3,
 }

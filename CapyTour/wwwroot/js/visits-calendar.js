@@ -2,7 +2,7 @@
 // - Vista mensile (griglia di settimane da lunedì a domenica) o settimanale; più visite nello stesso giorno.
 // - Ogni visita mostra l'ora (se indicata), il nome del supporter (collegato alla sua modifica) e i suoi tag.
 //   Nello stesso giorno le visite arrivano dal server già ordinate: prima quelle senza ora, poi per ora.
-// - Filtro solo per tag: tra tag dello stesso tipo vale "or", tra tipi diversi "and". Si applica subito.
+// - Filtro solo per tag: tra tag della stessa tipologia vale "or", tra tipologie diverse "and". Si applica subito.
 // - Vista, periodo e tag scelti sono riportati nell'indirizzo della pagina, così tornando dalla modifica
 //   di un supporter si ritrova lo stesso calendario.
 // Le date sono gestite come giorni locali ("aaaa-mm-gg") e le ore come "hh:mm", senza fusi.
@@ -15,7 +15,6 @@
     const editUrl = script.dataset.editUrl;
 
     const MONTH_VISIBLE_PER_DAY = 3;
-    const KIND_TITLES = { offer: 'Disponibilità', custom: 'Altri tag' };
 
     const $ = id => document.getElementById(id);
     const calendarBox = $('calendar');
@@ -57,6 +56,8 @@
     const initialTagIds = new Set(params.getAll('tagIds').map(Number));
 
     let tagsById = new Map();
+    let tagKinds = [];  // tipologie dei tag ({ id, description, freeAdd }), nell'ordine in cui presentarle
+    let kindsById = new Map();
     let tagOrder = new Map();  // posizione di ogni tag nell'elenco (per tipo e nome), per ordinarli nelle visite
     let visits = [];        // { id, name, date, time, tagIds }, con time "hh:mm" o null
     let filterInputs = [];
@@ -107,19 +108,19 @@
 
         filterGroupsBox.replaceChildren();
         filterInputs = [];
-        for (const kind of Object.keys(KIND_TITLES)) {
-            const tags = Array.from(tagsById.values()).filter(t => t.kind === kind && counts.has(t.id));
+        for (const kind of tagKinds) {
+            const tags = Array.from(tagsById.values()).filter(t => t.kindId === kind.id && counts.has(t.id));
             if (tags.length === 0) continue;
 
             const row = el('div', 'd-flex flex-wrap align-items-center gap-1 mb-1');
-            row.append(el('span', 'small text-muted me-1', KIND_TITLES[kind] + ':'));
+            row.append(el('span', 'small text-muted me-1', kind.description + ':'));
             for (const tag of tags) {
                 const id = 'calendar-tag-' + tag.id;
                 const input = el('input', 'btn-check');
                 input.type = 'checkbox';
                 input.id = id;
                 input.value = String(tag.id);
-                input.dataset.kind = kind;
+                input.dataset.kind = String(kind.id);
                 input.autocomplete = 'off';
                 input.checked = initialTagIds.has(tag.id);
                 input.addEventListener('change', render);
@@ -161,7 +162,7 @@
         if (tags.length) {
             const list = el('div', 'vc-event-tags');
             for (const tag of tags)
-                list.append(el('span', 'badge fw-normal ' + (tag.kind === 'offer' ? 'vc-tag-offer' : 'vc-tag-custom'), tag.name));
+                list.append(el('span', 'badge fw-normal ' + (kindsById.get(tag.kindId)?.freeAdd ? 'vc-tag-free' : 'vc-tag-fixed'), tag.name));
             item.append(list);
         }
         return item;
@@ -335,6 +336,8 @@
         .then(data => {
             tagsById = new Map(data.tags.map(t => [t.id, t]));
             tagOrder = new Map(data.tags.map((t, index) => [t.id, index]));
+            tagKinds = data.kinds;
+            kindsById = new Map(tagKinds.map(k => [k.id, k]));
             visits = data.visits;
             buildFilters();
             render();

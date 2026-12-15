@@ -1,0 +1,49 @@
+@model TagKindSection
+@* Sezione di una tipologia nella gestione dei tag, gestita da manage-tags.js (anche quando è aggiunta dal browser). *@
+@{
+    var switchId = "free-add-" + Model.Id;
+}
+<section class="card mb-3 tag-kind" draggable="true" data-id="@Model.Id" aria-label="Tipologia @Model.Description">
+    <div class="card-header d-flex align-items-center gap-2">
+        <span class="tag-kind-grip text-muted" title="Trascina per cambiare l'ordine delle tipologie" aria-hidden="true">
+            <svg class="icon"><use href="#icon-grip" /></svg>
+        </span>
+        <div class="d-flex align-items-center gap-1 js-inline-edit" data-kind="kind" data-id="@Model.Id">
+            <h2 class="h5 mb-0 me-1 js-display">@Model.Description</h2>
+            <input class="form-control form-control-sm js-input" maxlength="100" aria-label="Nome della tipologia" hidden />
+            <button type="button" class="btn btn-sm btn-outline-secondary js-edit" title="Rinomina la tipologia" aria-label="Rinomina la tipologia">
+                <svg class="icon"><use href="#icon-pencil" /></svg>
+            </button>
+            <button type="button" class="btn btn-sm btn-success js-confirm" title="Salva il nome" aria-label="Salva il nome" hidden>
+                <svg class="icon"><use href="#icon-check" /></svg>
+            </button>
+            <button type="button" class="btn btn-sm btn-primary js-cancel" title="Annulla" aria-label="Annulla" hidden>
+                <svg class="icon"><use href="#icon-undo" /></svg>
+            </button>
+            <button type="button" class="btn btn-sm btn-danger js-delete-kind" title="Elimina la tipologia" aria-label="Elimina la tipologia"
+                    hidden="@(Model.Tags.Count > 0)">
+                <svg class="icon"><use href="#icon-trash" /></svg>
+            </button>
+        </div>
+    </div>
+    <div class="card-body">
+        <div class="form-check form-switch">
+            <input class="form-check-input js-free-add" type="checkbox" role="switch" id="@switchId" checked="@Model.FreeAdd" />
+            <label class="form-check-label" for="@switchId">
+                Nella modifica di un sostenitore si possono creare nuovi tag di questa tipologia digitandone il nome
+                <span class="text-muted">(altrimenti si sceglie solo tra i tag già presenti)</span>
+            </label>
+        </div>
+        <div class="d-flex flex-wrap gap-2 my-3 tag-list">
+            @foreach (var tag in Model.Tags)
+            {
+                <partial name="_TagItem" model="tag" />
+            }
+        </div>
+        <p class="small text-muted js-empty" hidden="@(Model.Tags.Count > 0)">Nessun tag: aggiungine uno o trascinalo qui da un'altra tipologia.</p>
+        <form class="input-group input-group-sm js-add-tag" style="max-width: 24rem;" autocomplete="off">
+            <input class="form-control" maxlength="100" placeholder="Nuovo tag" aria-label="Nuovo tag di @Model.Description" required />
+            <button type="submit" class="btn btn-outline-primary">Aggiungi tag</button>
+        </form>
+    </div>
+</section>

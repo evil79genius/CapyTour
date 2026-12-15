@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using System;
 using System.Collections.Generic;
@@ -25,7 +26,10 @@ public class SostieniciController(
     IGeocodingService geocoder,
     IAddressSuggestionService suggestions,
     IOptions<NominatimOptions> nominatimOptions,
-    TurnstileVerifier turnstile) : Controller
+    TurnstileVerifier turnstile,
+    CloudflareEmailSender emailSender,
+    TemplateEmailService templateEmails,
+    ILogger<SostieniciController> logger) : Controller
 {
     public const string GeocodeRateLimitPolicy = "geocode";
     public const string SuggestRateLimitPolicy = "suggest";
@@ -35,6 +39,9 @@ public class SostieniciController(
 
     /// <summary>Chiave di ModelState per l'errore del captcha.</summary>
     public const string CaptchaKey = "Captcha";
+
+    /// <summary>Chiave TempData dell'indirizzo a cui è stata inviata l'email di benvenuto, mostrato dalla pagina Grazie.</summary>
+    public const string WelcomeEmailKey = "SostieniciWelcomeEmail";
 
     /// <summary>Sotto questa distanza il pin è considerato non spostato e non serve il reverse-geocoding.</summary>
     private const double PinMovedThresholdMeters = 1;
@@ -64,6 +71,22 @@ public class SostieniciController(
                 ModelState.AddModelError(CaptchaKey, captcha == TurnstileResult.Unavailable
                     ? "Non è stato possibile completare la verifica anti-spam in questo momento. Riprova tra poco."
                     : "Verifica anti-spam non superata o scaduta. Ripetila e invia di nuovo.");
+                return IndexView(model);
+            }
+        }
+
+        // Un indirizzo email può appartenere a un solo sostenitore (confronto senza distinzione di maiuscole).
+        // Controllato dopo il captcha, per non permettere di verificare in massa quali indirizzi sono registrati.
+        var email = Clean(model.Email);
+        if (email is not null)
+        {
+            var normalizedEmail = email.ToLower();
+            if (await dbContext.Supporters.AnyAsync(s => s.Email != null && s.Email.ToLower() == normalizedEmail, cancellationToken))
+            {
+                var contact = string.IsNullOrWhiteSpace(emailSender.FromAddress)
+                    ? ""
+                    : $" Se hai bisogno di contattarci, scrivi a {emailSender.FromAddress}.";
+                ModelState.AddModelError(nameof(model.Email), "Esiste già un sostenitore con questa email." + contact);
                 return IndexView(model);
             }
         }
@@ -131,7 +154,7 @@ public class SostieniciController(
         var supporter = new Supporter
         {
             Name = model.Name!.Trim(),
-            Email = Clean(model.Email),
+            Email = email,
             Phone = Clean(model.Phone),
             Url = Clean(model.Url),
             OtherOffer = Clean(model.OtherOffer),
@@ -146,22 +169,23 @@ public class SostieniciController(
             CreatedAt = DateTimeOffset.UtcNow,
         };
 
-        // Vitto e alloggio sono memorizzati come tag predefiniti.
-        var tagCodes = new List<string>();
-        if (model.OffersFood)
-            tagCodes.Add(TagCodes.Food);
-        if (model.OffersLodging)
-            tagCodes.Add(TagCodes.Lodging);
+        // Vitto e alloggio sono memorizzati come tag con id prestabilito.
+        var tagIds = new List<int>();
+        if (model.OffersFood) tagIds.Add(Tag.FoodId);
+        if (model.OffersLodging) tagIds.Add(Tag.LodgingId);
 
-        if (tagCodes.Count > 0)
+        if (tagIds.Count > 0)
         {
-            var tags = await dbContext.Tags.Where(t => t.Code != null && tagCodes.Contains(t.Code)).ToListAsync(cancellationToken);
+            var tags = await dbContext.Tags.Where(t => tagIds.Contains(t.Id)).ToListAsync(cancellationToken);
             foreach (var tag in tags)
                 supporter.Tags.Add(tag);
         }
 
         dbContext.Supporters.Add(supporter);
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        if (await SendWelcomeEmailAsync(supporter))
+            TempData[WelcomeEmailKey] = supporter.Email;
 
         return RedirectToAction(nameof(Grazie));
     }
@@ -266,7 +290,40 @@ public class SostieniciController(
     [HttpGet]
     public IActionResult Grazie()
     {
+        ViewData["WelcomeEmail"] = TempData[WelcomeEmailKey] as string;
         return View();
+    }
+
+    /// <summary>
+    /// Invia al nuovo sostenitore, se ha indicato un'email, il modello con descrizione «grazie».
+    /// L'email non viene archiviata. Un invio non riuscito non annulla la registrazione, già salvata.
+    /// </summary>
+    /// <returns>Vero se l'email è stata inviata.</returns>
+    private async Task<bool> SendWelcomeEmailAsync(Supporter supporter)
+    {
+        if (supporter.Email is null || !templateEmails.IsConfigured)
+            return false;
+
+        // La registrazione è già salvata: l'invio prosegue anche se il browser chiude la richiesta.
+        var cancellationToken = CancellationToken.None;
+        var template = await templateEmails.FindByDescriptionAsync(TemplateEmailService.WelcomeTemplateDescription, cancellationToken);
+        if (template is null || !TemplateEmailService.IsUsable(template))
+        {
+            logger.LogWarning("Email di benvenuto non inviata: manca un modello «{Description}» con oggetto e testo.",
+                TemplateEmailService.WelcomeTemplateDescription);
+            return false;
+        }
+
+        try
+        {
+            await templateEmails.SendAsync(template, supporter.Name, supporter.Email, cancellationToken);
+            return true;
+        }
+        catch (EmailSendingException ex)
+        {
+            logger.LogWarning(ex, "Email di benvenuto al sostenitore {SupporterId} non inviata.", supporter.Id);
+            return false;
+        }
     }
 
     private ViewResult IndexView(SupporterViewModel model)

@@ -27,7 +27,8 @@ public partial class ManageSupportersController(
     CapyDbContext dbContext,
     IGeocodingService geocoder,
     CloudflareEmailSender emailSender,
-    EmailConversationService conversations) : Controller
+    EmailConversationService conversations,
+    TemplateEmailService templateEmails) : Controller
 {
     /// <summary>Chiave TempData del messaggio di esito, mostrato dalla pagina a cui si torna.</summary>
     public const string MessageKey = "ManageSupportersMessage";
@@ -40,7 +41,7 @@ public partial class ManageSupportersController(
     public async Task<IActionResult> Index(SupporterSearchViewModel model, CancellationToken cancellationToken)
     {
         ModelState.Clear();
-        model.AllTags = await LoadTagsAsync(cancellationToken);
+        model.AllTags = await dbContext.LoadManagedTagsAsync(cancellationToken);
         model.AllRegions = await dbContext.Regions
             .AsNoTracking()
             .OrderBy(r => r.Name)
@@ -60,7 +61,7 @@ public partial class ManageSupportersController(
     [HttpGet]
     public async Task<IActionResult> Data(CancellationToken cancellationToken)
     {
-        var tags = await LoadTagsAsync(cancellationToken);
+        var tags = await dbContext.LoadManagedTagsAsync(cancellationToken);
         var supporters = await dbContext.Supporters
             .AsNoTracking()
             .OrderBy(s => s.Name)
@@ -86,7 +87,8 @@ public partial class ManageSupportersController(
 
         return Ok(new
         {
-            tags = tags.Select(t => new { t.Id, t.Name, Kind = t.Kind.ToString().ToLowerInvariant() }),
+            tags = tags.ToJson(),
+            kinds = tags.KindsOf(),
             regions = ItalianRegions.All.Select(r => new { r.Id, r.Name }),
             supporters,
         });
@@ -250,7 +252,7 @@ public partial class ManageSupportersController(
             .FirstOrDefaultAsync(t => t.Id == templateId, cancellationToken);
         if (template is null)
             return NotFound(new { Error = "Modello di email non trovato." });
-        if (string.IsNullOrWhiteSpace(template.Subject) || string.IsNullOrWhiteSpace(template.Body))
+        if (!TemplateEmailService.IsUsable(template))
             return BadRequest(new { Error = "Il modello non ha oggetto o testo." });
 
         var supporter = await dbContext.Supporters
@@ -263,39 +265,15 @@ public partial class ManageSupportersController(
         if (string.IsNullOrWhiteSpace(supporter.Email))
             return BadRequest(new { Error = "Il sostenitore non ha un indirizzo email." });
 
-        // Il corpo è HTML: il nome va codificato.
-        var encodedName = WebUtility.HtmlEncode(supporter.Name);
-        var body = NameToken().Replace(template.Body, _ => encodedName);
-        var address = supporter.Email.Trim();
-
-        string? messageId;
+        Email email;
         try
         {
-            messageId = await emailSender.SendAsync(address, supporter.Name, template.Subject, body, cancellationToken);
+            email = await templateEmails.SendAndArchiveAsync(template, supporter.Id, supporter.Name, supporter.Email, cancellationToken);
         }
         catch (EmailSendingException ex)
         {
             return StatusCode(StatusCodes.Status502BadGateway, new { Error = ex.Message });
         }
-
-        var now = DateTimeOffset.UtcNow;
-        var email = new Email
-        {
-            Direction = EmailDirection.Outgoing,
-            SupporterId = supporter.Id,
-            MessageId = messageId is { Length: <= 500 } ? messageId : null,
-            FromAddress = emailSender.FromAddress,
-            FromName = emailSender.FromName,
-            Subject = template.Subject,
-            HtmlBody = body,
-            TextBody = CloudflareEmailSender.HtmlToText(body),
-            Date = now,
-            CreatedAt = now,
-        };
-        email.Recipients.Add(new EmailRecipient { Kind = EmailRecipientKind.To, Address = address, Name = supporter.Name });
-        dbContext.Emails.Add(email);
-        // Il messaggio è già partito: se l'archiviazione fallisce l'invio va comunque considerato riuscito.
-        await dbContext.SaveChangesAsync(CancellationToken.None);
 
         return Ok(new { email.Id });
     }
@@ -435,10 +413,6 @@ public partial class ManageSupportersController(
         return extension.Length < 50 ? name[..(255 - extension.Length)] + extension : name[..255];
     }
 
-    /// <summary>Segnaposto del nome nel corpo del modello: {{nome}} o {{name}}, senza distinzione di maiuscole.</summary>
-    [GeneratedRegex(@"\{\{(?:nome|name)\}\}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex NameToken();
-
     /// <summary>
     /// Torna alla pagina di partenza (ricerca con i filtri e la vista della mappa di prima, calendario
     /// delle visite oppure email), se l'indirizzo di ritorno è valido; altrimenti alla ricerca iniziale.
@@ -464,7 +438,8 @@ public partial class ManageSupportersController(
 
     private async Task<IActionResult> EditView(SupporterEditViewModel model, CancellationToken cancellationToken)
     {
-        model.AllTags = await LoadTagsAsync(cancellationToken);
+        model.AllTags = await dbContext.LoadManagedTagsAsync(cancellationToken);
+        model.AllTagKinds = await dbContext.LoadTagKindsAsync(cancellationToken);
         if (model.Id is { } supporterId)
         {
             model.Emails = await dbContext.Emails
@@ -490,14 +465,6 @@ public partial class ManageSupportersController(
             model.ReturnUrl = null;
         return View("Edit", model);
     }
-
-    private async Task<List<ManagedTag>> LoadTagsAsync(CancellationToken cancellationToken) =>
-        await dbContext.Tags
-            .AsNoTracking()
-            .OrderBy(t => t.Kind)
-            .ThenBy(t => t.Name)
-            .Select(t => new ManagedTag(t.Id, t.Name, t.Kind, t.Supporters.Count))
-            .ToListAsync(cancellationToken);
 
     /// <summary>
     /// Copia i dati del form nel supporter. La regione non arriva dal form: è ricavata dalla posizione
@@ -566,8 +533,9 @@ public partial class ManageSupportersController(
 
     /// <summary>
     /// Sostituisce i tag del supporter con quelli selezionati più i nuovi indicati per nome:
-    /// un nome che corrisponde (senza distinzione di maiuscole) a un tag esistente riusa quel tag,
-    /// altrimenti viene creato un tag libero.
+    /// i nuovi nomi valgono solo per le tipologie che consentono di aggiungere tag (<see cref="TagKind.FreeAdd"/>).
+    /// Un nome che corrisponde (senza distinzione di maiuscole) a un tag esistente della stessa tipologia riusa quel tag,
+    /// altrimenti viene creato un tag della tipologia in cui è stato digitato.
     /// </summary>
     private async Task ApplyTagsAsync(SupporterEditViewModel model, Supporter supporter, CancellationToken cancellationToken)
     {
@@ -575,17 +543,26 @@ public partial class ManageSupportersController(
         var selectedIds = model.TagIds.ToHashSet();
         var wanted = allTags.Where(t => selectedIds.Contains(t.Id)).ToList();
 
-        foreach (var name in model.ParseNewTags())
+        var freeKindIds = await dbContext.TagKinds
+            .Where(k => k.FreeAdd)
+            .OrderBy(k => k.Id)
+            .Select(k => k.Id)
+            .ToListAsync(cancellationToken);
+        foreach (var tagKindId in freeKindIds)
         {
-            var tag = allTags.FirstOrDefault(t => string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase));
-            if (tag is null)
+            foreach (var name in model.ParseNewTags(tagKindId))
             {
-                tag = new Tag { Name = name, Kind = TagKind.Custom };
-                dbContext.Tags.Add(tag);
-                allTags.Add(tag);
+                var tag = allTags.FirstOrDefault(t =>
+                    t.TagKindId == tagKindId && string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase));
+                if (tag is null)
+                {
+                    tag = new Tag { Name = name, TagKindId = tagKindId };
+                    dbContext.Tags.Add(tag);
+                    allTags.Add(tag);
+                }
+                if (!wanted.Contains(tag))
+                    wanted.Add(tag);
             }
-            if (!wanted.Contains(tag))
-                wanted.Add(tag);
         }
 
         foreach (var tag in supporter.Tags.Where(t => !wanted.Contains(t)).ToList())

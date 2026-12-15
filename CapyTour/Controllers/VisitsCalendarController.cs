@@ -1,5 +1,6 @@
 using CapyData;
 using CapyData.Models;
+using CapyTour.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -32,12 +33,7 @@ public class VisitsCalendarController(CapyDbContext dbContext) : Controller
     [HttpGet]
     public async Task<IActionResult> Data(CancellationToken cancellationToken)
     {
-        var tags = await dbContext.Tags
-            .AsNoTracking()
-            .OrderBy(t => t.Kind)
-            .ThenBy(t => t.Name)
-            .Select(t => new { t.Id, t.Name, t.Kind })
-            .ToListAsync(cancellationToken);
+        var tags = await dbContext.LoadManagedTagsAsync(cancellationToken);
 
         // Nello stesso giorno prima le visite senza ora, poi quelle con l'ora in ordine crescente.
         var visits = await dbContext.Visits
@@ -58,7 +54,8 @@ public class VisitsCalendarController(CapyDbContext dbContext) : Controller
 
         return Ok(new
         {
-            tags = tags.Select(t => new { t.Id, t.Name, Kind = t.Kind.ToString().ToLowerInvariant() }),
+            tags = tags.ToJson(),
+            kinds = tags.KindsOf(),
             visits,
         });
     }

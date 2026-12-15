@@ -172,12 +172,13 @@ body {
   font-size: 0.7rem;
 }
 
-.vc-tag-offer {
+/* Tag delle tipologie a valori fissi (FreeAdd false) e di quelle a cui se ne possono aggiungere di nuovi. */
+.vc-tag-fixed {
   color: var(--bs-primary-text-emphasis);
   background-color: var(--bs-primary-bg-subtle);
 }
 
-.vc-tag-custom {
+.vc-tag-free {
   color: var(--bs-secondary-text-emphasis);
   background-color: var(--bs-secondary-bg-subtle);
 }
@@ -364,4 +365,37 @@ body {
 
 .conversation-item.email-unread .conversation-correspondents {
   font-weight: 600;
+}
+
+/* Gestione dei tag: icone, sezioni riordinabili e tag trascinabili tra le sezioni. */
+.icon {
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.125em;
+}
+
+.tag-kind[draggable="true"] > .card-header {
+  cursor: grab;
+}
+
+.tag-kind-grip {
+  cursor: grab;
+}
+
+.tag-kind.dragging,
+.tag-item.dragging {
+  opacity: 0.4;
+}
+
+.tag-kind.drop-target {
+  outline: 2px dashed var(--bs-primary);
+  outline-offset: 2px;
+}
+
+.tag-item[draggable="true"] {
+  cursor: grab;
+}
+
+.tag-item .js-input {
+  width: auto;
 }

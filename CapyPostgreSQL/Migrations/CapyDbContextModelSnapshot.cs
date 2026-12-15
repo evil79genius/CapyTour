@@ -519,27 +519,49 @@ namespace CapyPostgreSQL.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<string>("Code")
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
-
-                    b.Property<int>("Kind")
-                        .HasColumnType("integer");
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<int>("TagKindId")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("Code")
-                        .IsUnique();
-
-                    b.HasIndex("Name")
+                    b.HasIndex("TagKindId", "Name")
                         .IsUnique();
 
                     b.ToTable("Tags", (string)null);
+                });
+
+            modelBuilder.Entity("CapyData.Models.TagKind", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<bool>("FreeAdd")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Description")
+                        .IsUnique();
+
+                    b.HasIndex("Order");
+
+                    b.ToTable("TagKinds", (string)null);
                 });
 
             modelBuilder.Entity("CapyData.Models.Visit", b =>
@@ -746,6 +768,17 @@ namespace CapyPostgreSQL.Migrations
                     b.Navigation("Region");
                 });
 
+            modelBuilder.Entity("CapyData.Models.Tag", b =>
+                {
+                    b.HasOne("CapyData.Models.TagKind", "TagKind")
+                        .WithMany("Tags")
+                        .HasForeignKey("TagKindId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("TagKind");
+                });
+
             modelBuilder.Entity("CapyData.Models.Visit", b =>
                 {
                     b.HasOne("CapyData.Models.Supporter", "Supporter")
@@ -840,6 +873,11 @@ namespace CapyPostgreSQL.Migrations
                     b.Navigation("Emails");
 
                     b.Navigation("PlannedVisits");
+                });
+
+            modelBuilder.Entity("CapyData.Models.TagKind", b =>
+                {
+                    b.Navigation("Tags");
                 });
 #pragma warning restore 612, 618
         }

@@ -147,6 +147,9 @@ public static class Program
             client.Timeout = TimeSpan.FromSeconds(30);
         });
 
+        // Invio delle email dei modelli (massive e di benvenuto ai nuovi sostenitori).
+        builder.Services.AddScoped<TemplateEmailService>();
+
         // Allineamento della policy di Cloudflare Access agli utenti registrati, alla creazione e alla rimozione.
         builder.Services.AddHttpClient<CloudflareAccessPolicySync>((serviceProvider, client) =>
         {
@@ -209,7 +212,6 @@ public static class Program
             var dbContext = scope.ServiceProvider.GetRequiredService<CapyDbContext>();
             await dbContext.Database.MigrateAsync(cancellationToken);
             await HerdRoleSeeder.SeedRolesAsync(scope.ServiceProvider);
-            await TagSeeder.SeedTagsAsync(scope.ServiceProvider, cancellationToken);
         }
 
         await app.RunAsync();

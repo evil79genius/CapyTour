@@ -1,0 +1,35 @@
+@model TagManagementItem
+@* Tag nella gestione dei tag, gestito da manage-tags.js (anche quando è aggiunto dal browser). *@
+<div class="tag-item d-inline-flex align-items-center gap-1 border rounded-pill bg-body ps-3 pe-1 py-1"
+     draggable="true" data-id="@Model.Id" title="Trascina in un'altra tipologia per spostarlo">
+    <div class="d-flex align-items-center gap-1 js-inline-edit" data-kind="tag" data-id="@Model.Id">
+        <span class="js-display">@Model.Name</span>
+        <input class="form-control form-control-sm js-input" maxlength="100" aria-label="Nome del tag" hidden />
+        <button type="button" class="btn btn-sm btn-link text-secondary px-1 py-0 js-edit" title="Rinomina il tag" aria-label="Rinomina il tag @Model.Name">
+            <svg class="icon"><use href="#icon-pencil" /></svg>
+        </button>
+        <button type="button" class="btn btn-sm btn-success px-1 py-0 js-confirm" title="Salva il nome" aria-label="Salva il nome" hidden>
+            <svg class="icon"><use href="#icon-check" /></svg>
+        </button>
+        <button type="button" class="btn btn-sm btn-primary px-1 py-0 js-cancel" title="Annulla" aria-label="Annulla" hidden>
+            <svg class="icon"><use href="#icon-undo" /></svg>
+        </button>
+        @if (CapyData.Models.Tag.IsProtected(Model.Id))
+        {
+            @* Usato dal modulo Sostienici: mai eliminabile, nemmeno se non è assegnato. *@
+            <span class="badge rounded-pill text-bg-secondary"
+                  title="Assegnato a @Model.SupporterCount @(Model.SupporterCount == 1 ? "sostenitore" : "sostenitori"); usato dal modulo Sostienici, non eliminabile">@Model.SupporterCount</span>
+        }
+        else if (Model.SupporterCount > 0)
+        {
+            <span class="badge rounded-pill text-bg-secondary"
+                  title="Assegnato a @Model.SupporterCount @(Model.SupporterCount == 1 ? "sostenitore" : "sostenitori")">@Model.SupporterCount</span>
+        }
+        else
+        {
+            <button type="button" class="btn btn-sm btn-link text-danger px-1 py-0 js-delete-tag" title="Mai usato: elimina il tag" aria-label="Elimina il tag @Model.Name">
+                <svg class="icon"><use href="#icon-trash" /></svg>
+            </button>
+        }
+    </div>
+</div>

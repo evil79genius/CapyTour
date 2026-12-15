@@ -2,11 +2,11 @@
 @model SupporterSearchViewModel
 @{
     ViewData["Title"] = "Gestione sostenitori";
-    var tagGroups = new[]
-    {
-        (Title: "Disponibilità", Tags: Model.AllTags.Where(t => t.Kind == TagKind.Offer).ToList()),
-        (Title: "Altri tag", Tags: Model.AllTags.Where(t => t.Kind == TagKind.Custom).ToList()),
-    }.Where(g => g.Tags.Count > 0).ToList();
+    // Tag raggruppati per tipologia (i tag arrivano già ordinati per tipologia e nome).
+    var tagGroups = Model.AllTags
+        .GroupBy(t => t.Kind)
+        .Select(g => (Title: g.Key.Description, KindId: g.Key.Id, Tags: g.ToList()))
+        .ToList();
     // Solo le regioni con almeno un supporter (o già scelte).
     var regions = Model.AllRegions.Where(r => r.SupporterCount > 0 || Model.RegionIds.Contains(r.Id)).ToList();
 }
@@ -126,7 +126,7 @@
                     {
                         var id = "search-tag-" + tag.Id;
                         <input type="checkbox" class="btn-check js-tag-filter" name="TagIds" id="@id" value="@tag.Id"
-                               data-kind="@tag.Kind.ToString().ToLowerInvariant()" autocomplete="off"
+                               data-kind="@group.KindId" autocomplete="off"
                                checked="@Model.TagIds.Contains(tag.Id)" />
                         <label class="btn btn-sm btn-outline-secondary" for="@id">@tag.Name <span class="badge text-bg-light">@tag.SupporterCount</span></label>
                     }
