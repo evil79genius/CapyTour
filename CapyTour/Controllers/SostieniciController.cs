@@ -20,7 +20,7 @@ namespace CapyTour.Controllers;
 /// Raccolta pubblica (senza autenticazione) delle disponibilità a supportare il progetto.
 /// </summary>
 [AllowAnonymous]
-public class SupportersController(
+public class SostieniciController(
     CapyDbContext dbContext,
     IGeocodingService geocoder,
     IAddressSuggestionService suggestions,
@@ -33,18 +33,18 @@ public class SupportersController(
     private const double PinMovedThresholdMeters = 1;
 
     [HttpGet]
-    public IActionResult Create()
+    public IActionResult Index()
     {
-        return CreateView(new SupporterViewModel());
+        return IndexView(new SupporterViewModel());
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     [EnableRateLimiting(GeocodeRateLimitPolicy)]
-    public async Task<IActionResult> Create(SupporterViewModel model, CancellationToken cancellationToken)
+    public async Task<IActionResult> Index(SupporterViewModel model, CancellationToken cancellationToken)
     {
         if (!ModelState.IsValid)
-            return CreateView(model);
+            return IndexView(model);
 
         // Validazione su OpenStreetMap al momento dell'inserimento: il server verifica di nuovo l'indirizzo
         // (per id OSM se scelto dai suggerimenti o già verificato, altrimenti per testo).
@@ -58,7 +58,7 @@ public class SupportersController(
         {
             ModelState.AddModelError(nameof(model.Address),
                 "Non è stato possibile verificare l'indirizzo in questo momento. Riprova tra poco.");
-            return CreateView(model);
+            return IndexView(model);
         }
 
         if (location is null)
@@ -67,7 +67,7 @@ public class SupportersController(
                 "Indirizzo non trovato su OpenStreetMap. Controlla e riprova.");
             model.OsmType = null;
             model.OsmId = null;
-            return CreateView(model);
+            return IndexView(model);
         }
 
         // Il pin può essere trascinato, ma solo nei dintorni del punto trovato per l'indirizzo.
@@ -80,7 +80,7 @@ public class SupportersController(
                 $"Il pin è troppo lontano dall'indirizzo indicato (massimo {maxOffset} m). Verifica di nuovo l'indirizzo.");
             model.PinLatitude = null;
             model.PinLongitude = null;
-            return CreateView(model);
+            return IndexView(model);
         }
 
         // Se il pin è stato spostato, la regione salvata è quella della nuova posizione.
@@ -103,7 +103,7 @@ public class SupportersController(
         {
             ModelState.AddModelError(nameof(model.Address),
                 "La posizione indicata non si trova in una regione italiana.");
-            return CreateView(model);
+            return IndexView(model);
         }
 
         var supporter = new Supporter
@@ -141,7 +141,7 @@ public class SupportersController(
         dbContext.Supporters.Add(supporter);
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        return RedirectToAction(nameof(Thanks));
+        return RedirectToAction(nameof(Grazie));
     }
 
     /// <summary>
@@ -242,15 +242,15 @@ public class SupportersController(
     }
 
     [HttpGet]
-    public IActionResult Thanks()
+    public IActionResult Grazie()
     {
         return View();
     }
 
-    private ViewResult CreateView(SupporterViewModel model)
+    private ViewResult IndexView(SupporterViewModel model)
     {
         ViewData["MaxPinOffsetMeters"] = nominatimOptions.Value.MaxPinOffsetMeters;
-        return View(nameof(Create), model);
+        return View(nameof(Index), model);
     }
 
     private Task<GeocodingResult?> ResolveAsync(string? address, string? osmType, long? osmId, CancellationToken cancellationToken)
