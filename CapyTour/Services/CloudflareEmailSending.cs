@@ -15,31 +15,6 @@ using System.Threading.Tasks;
 
 namespace CapyTour.Services;
 
-/// <summary>Configurazione dell'invio delle email tramite Cloudflare Email Sending (API REST).</summary>
-public class CloudflareEmailSendingOptions
-{
-    public const string SectionName = "CloudflareEmailSending";
-
-    public string BaseUrl { get; set; } = "https://api.cloudflare.com/client/v4/";
-
-    /// <summary>Identificativo dell'account Cloudflare.</summary>
-    public string? AccountId { get; set; }
-
-    /// <summary>Token API con il permesso "Email Sending Write".</summary>
-    public string? ApiToken { get; set; }
-
-    /// <summary>Indirizzo del mittente: il dominio deve essere configurato in Email Sending.</summary>
-    public string? FromAddress { get; set; }
-
-    public string? FromName { get; set; }
-
-    /// <summary>Indirizzo per le risposte (facoltativo), ad esempio quello gestito dall'Email Worker.</summary>
-    public string? ReplyTo { get; set; }
-
-    public bool IsConfigured =>
-        !string.IsNullOrWhiteSpace(AccountId) && !string.IsNullOrWhiteSpace(ApiToken) && !string.IsNullOrWhiteSpace(FromAddress);
-}
-
 /// <summary>Invio non riuscito: <see cref="Exception.Message"/> è adatto a essere mostrato all'utente.</summary>
 public class EmailSendingException(string message, Exception? inner = null) : Exception(message, inner);
 
@@ -49,14 +24,16 @@ public sealed record OutgoingAttachment(string FileName, string ContentType, byt
 /// <summary>Invia un'email a un singolo destinatario tramite l'API REST di Cloudflare Email Sending.</summary>
 public partial class CloudflareEmailSender(
     HttpClient httpClient,
-    IOptions<CloudflareEmailSendingOptions> options,
+    IOptions<CloudflareOptions> options,
     ILogger<CloudflareEmailSender> logger)
 {
-    public bool IsConfigured => options.Value.IsConfigured;
+    /// <summary>Vero se sono indicati account, token e mittente.</summary>
+    public bool IsConfigured =>
+        options.Value.IsApiConfigured && !string.IsNullOrWhiteSpace(options.Value.EmailSending.FromAddress);
 
-    public string FromAddress => options.Value.FromAddress ?? "";
+    public string FromAddress => options.Value.EmailSending.FromAddress ?? "";
 
-    public string? FromName => string.IsNullOrWhiteSpace(options.Value.FromName) ? null : options.Value.FromName;
+    public string? FromName => string.IsNullOrWhiteSpace(options.Value.EmailSending.FromName) ? null : options.Value.EmailSending.FromName;
 
     /// <summary>
     /// Dimensione massima del messaggio accettata da Cloudflare, allegati compresi (che viaggiano in base64,
@@ -74,17 +51,17 @@ public partial class CloudflareEmailSender(
         IReadOnlyList<OutgoingAttachment>? attachments = null, string? inReplyTo = null)
     {
         var settings = options.Value;
-        if (!settings.IsConfigured)
+        if (!IsConfigured)
             throw new EmailSendingException("L'invio delle email non è configurato.");
 
         var request = new SendRequest
         {
-            From = new Address(settings.FromAddress!, FromName),
+            From = new Address(FromAddress, FromName),
             To = [new Address(toAddress, string.IsNullOrWhiteSpace(toName) ? null : toName)],
             Subject = subject,
             Html = html,
             Text = HtmlToText(html),
-            ReplyTo = string.IsNullOrWhiteSpace(settings.ReplyTo) ? null : settings.ReplyTo,
+            ReplyTo = string.IsNullOrWhiteSpace(settings.EmailSending.ReplyTo) ? null : settings.EmailSending.ReplyTo,
             Attachments = attachments is { Count: > 0 }
                 ? attachments.Select(a => new Attachment(Convert.ToBase64String(a.Content), a.FileName, a.ContentType, "attachment")).ToArray()
                 : null,

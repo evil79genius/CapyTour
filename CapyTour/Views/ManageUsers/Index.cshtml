@@ -50,10 +50,29 @@
             </div>
             <div class="form-text mt-2">
                 L'accesso avviene tramite Cloudflare Access con l'email indicata. Senza ruoli, l'utente diventa Rover al primo accesso.
+                @if (Model.AccessPolicySyncConfigured)
+                {
+                    <text>La policy di Cloudflare Access viene aggiornata automaticamente alla creazione e all'eliminazione degli utenti.</text>
+                }
+                else
+                {
+                    <span class="text-warning">La sincronizzazione con la policy di Cloudflare Access non è configurata: l'email va autorizzata a mano.</span>
+                }
             </div>
         </form>
     </div>
 </div>
+
+@if (Model.AccessPolicySyncConfigured)
+{
+    <form asp-action="SyncAccessPolicy" method="post" class="mb-3 text-end">
+        <button type="submit" class="btn btn-sm btn-outline-secondary"
+                title="Riscrive le email della policy di Cloudflare Access con quelle degli utenti registrati"
+                data-confirm="Allineare la policy di Cloudflare Access agli utenti registrati? Le email non registrate verranno rimosse.">
+            Sincronizza policy Cloudflare Access
+        </button>
+    </form>
+}
 
 <div class="table-responsive">
     <table class="table table-sm table-hover align-middle">

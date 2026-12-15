@@ -137,13 +137,21 @@ public static class Program
         builder.Services.AddScoped<InboundEmailService>();
         builder.Services.AddScoped<EmailConversationService>();
 
-        // Invio delle email tramite Cloudflare Email Sending (API REST).
-        builder.Services.AddOptions<CloudflareEmailSendingOptions>().Bind(builder.Configuration.GetSection(CloudflareEmailSendingOptions.SectionName));
+        // API REST di Cloudflare: account e token comuni, impostazioni di ogni funzione nelle sottosezioni.
+        builder.Services.AddOptions<CloudflareOptions>().Bind(builder.Configuration.GetSection(CloudflareOptions.SectionName));
+
+        // Invio delle email tramite Cloudflare Email Sending.
         builder.Services.AddHttpClient<CloudflareEmailSender>((serviceProvider, client) =>
         {
-            var sending = serviceProvider.GetRequiredService<IOptions<CloudflareEmailSendingOptions>>().Value;
-            client.BaseAddress = new Uri(sending.BaseUrl.EndsWith('/') ? sending.BaseUrl : sending.BaseUrl + "/");
+            client.BaseAddress = serviceProvider.GetRequiredService<IOptions<CloudflareOptions>>().Value.BaseAddress;
             client.Timeout = TimeSpan.FromSeconds(30);
+        });
+
+        // Allineamento della policy di Cloudflare Access agli utenti registrati, alla creazione e alla rimozione.
+        builder.Services.AddHttpClient<CloudflareAccessPolicySync>((serviceProvider, client) =>
+        {
+            client.BaseAddress = serviceProvider.GetRequiredService<IOptions<CloudflareOptions>>().Value.BaseAddress;
+            client.Timeout = TimeSpan.FromSeconds(15);
         });
 
         // L'IP originario del client arriva da Cloudflare in CF-Connecting-IP: senza questa impostazione

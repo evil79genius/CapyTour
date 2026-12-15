@@ -1,6 +1,7 @@
 using CapyData;
 using CapyData.Models;
 using CapyTour.Models;
+using CapyTour.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -24,12 +25,15 @@ namespace CapyTour.Controllers;
 /// Il login avviene tramite Cloudflare Access: creare un utente significa solo predisporne l'email
 /// e i ruoli. Un utente rimosso, o rimasto senza ruoli, se Cloudflare Access lo lascia ancora passare
 /// viene registrato di nuovo come <see cref="HerdRoleNames.Rover"/> al primo accesso.
+/// Per questo creazione e rimozione aggiornano anche la policy di Cloudflare Access
+/// (<see cref="CloudflareAccessPolicySync"/>), le cui regole "Emails" riflettono gli utenti registrati.
 /// </remarks>
 [Authorize(Roles = HerdRoleNames.HerdLeader)]
 [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
 public class ManageUsersController(
     CapyDbContext dbContext,
     UserManager<Capybara> userManager,
+    CloudflareAccessPolicySync accessPolicy,
     ILogger<ManageUsersController> logger) : Controller
 {
     /// <summary>Chiave TempData del messaggio di esito, mostrato dopo il redirect.</summary>
@@ -81,24 +85,33 @@ public class ManageUsersController(
             return View(nameof(Index), await BuildModelAsync(input, cancellationToken));
         }
 
+        logger.LogInformation("Utente {UserId} ({Email}) creato da {CurrentUserId} con ruoli {Roles}.",
+            user.Id, user.Email, userManager.GetUserId(User), roles);
+
+        var problems = new List<string>();
         if (roles.Count > 0)
         {
             var added = await userManager.AddToRolesAsync(user, roles);
             if (!added.Succeeded)
             {
                 logger.LogWarning("Utente {UserId} creato ma ruoli non assegnati: {Errors}", user.Id, Describe(added));
-                return RedirectWithMessage($"Utente {user.Email} creato, ma assegnazione dei ruoli non riuscita: {Describe(added)}", isError: true);
+                problems.Add($"assegnazione dei ruoli non riuscita: {Describe(added)}");
             }
         }
 
-        logger.LogInformation("Utente {UserId} ({Email}) creato da {CurrentUserId} con ruoli {Roles}.",
-            user.Id, user.Email, userManager.GetUserId(User), roles);
-        return RedirectWithMessage($"Utente {user.Email} creato.");
+        // Prima l'utente nel database, poi l'accesso: se la policy non si aggiorna l'utente esiste ma non entra.
+        var (policyNote, policyFailed) = await SyncAccessPolicyAsync(null, cancellationToken);
+        if (policyFailed)
+            problems.Add(policyNote!);
+
+        return problems.Count > 0
+            ? RedirectWithMessage($"Utente {user.Email} creato, ma {string.Join("; ", problems)}", isError: true)
+            : RedirectWithMessage($"Utente {user.Email} creato.{policyNote}");
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Delete(int id)
+    public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
     {
         if (IsCurrentUser(id))
             return RedirectWithMessage("Non puoi eliminare il tuo stesso utente.", isError: true);
@@ -107,12 +120,44 @@ public class ManageUsersController(
         if (user is null)
             return RedirectWithMessage("Utente non trovato.", isError: true);
 
+        // Prima si toglie l'accesso, poi l'utente: se la policy non si aggiorna l'utente non viene eliminato,
+        // altrimenti potrebbe ancora entrare e verrebbe registrato di nuovo come Rover.
+        var (policyNote, policyFailed) = await SyncAccessPolicyAsync(user.Email, cancellationToken);
+        if (policyFailed)
+            return RedirectWithMessage($"Utente {user.Email} non eliminato: {policyNote}", isError: true);
+
         var deleted = await userManager.DeleteAsync(user);
         if (!deleted.Succeeded)
-            return RedirectWithMessage($"Eliminazione di {user.Email} non riuscita: {Describe(deleted)}", isError: true);
+        {
+            // L'utente resta: gli si restituisce l'accesso appena tolto.
+            var (restoreNote, restoreFailed) = await SyncAccessPolicyAsync(null, CancellationToken.None);
+            return RedirectWithMessage($"Eliminazione di {user.Email} non riuscita: {Describe(deleted)}"
+                + (restoreFailed ? $" Inoltre il ripristino dell'accesso non è riuscito: {restoreNote}" : ""), isError: true);
+        }
 
         logger.LogInformation("Utente {UserId} ({Email}) eliminato da {CurrentUserId}.", user.Id, user.Email, userManager.GetUserId(User));
-        return RedirectWithMessage($"Utente {user.Email} eliminato.");
+        return RedirectWithMessage($"Utente {user.Email} eliminato.{policyNote}");
+    }
+
+    /// <summary>Riallinea la policy di Cloudflare Access agli utenti registrati, ad esempio dopo un errore.</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SyncAccessPolicy(CancellationToken cancellationToken)
+    {
+        if (!accessPolicy.IsConfigured)
+            return RedirectWithMessage("Sincronizzazione della policy di Cloudflare Access non configurata.", isError: true);
+
+        try
+        {
+            var result = await accessPolicy.SyncAsync(null, cancellationToken);
+            return RedirectWithMessage(result is { Changed: true }
+                ? $"Policy di Cloudflare Access aggiornata. Aggiunte: {ListOrNone(result.Added)}. Rimosse: {ListOrNone(result.Removed)}."
+                : "Policy di Cloudflare Access già allineata agli utenti registrati.");
+        }
+        catch (AccessPolicySyncException ex)
+        {
+            return RedirectWithMessage($"Aggiornamento della policy di Cloudflare Access non riuscito: {ex.Message}", isError: true);
+        }
     }
 
     /// <summary>Imposta il nickname dell'utente; un valore vuoto lo cancella.</summary>
@@ -188,6 +233,28 @@ public class ManageUsersController(
         return RedirectWithMessage($"Ruolo {role} rimosso da {user.Email}.");
     }
 
+    /// <summary>
+    /// Aggiorna la policy di Cloudflare Access; restituisce una nota da accodare al messaggio di esito
+    /// (o da mostrare come errore) e se l'aggiornamento è fallito.
+    /// </summary>
+    private async Task<(string? Note, bool Failed)> SyncAccessPolicyAsync(string? excludedEmail, CancellationToken cancellationToken)
+    {
+        if (!accessPolicy.IsConfigured)
+            return (" Policy di Cloudflare Access non aggiornata: sincronizzazione non configurata.", false);
+
+        try
+        {
+            await accessPolicy.SyncAsync(excludedEmail, cancellationToken);
+            return (null, false);
+        }
+        catch (AccessPolicySyncException ex)
+        {
+            return ($"aggiornamento della policy di Cloudflare Access non riuscito: {ex.Message}", true);
+        }
+    }
+
+    private static string ListOrNone(IReadOnlyList<string> emails) => emails.Count == 0 ? "nessuna" : string.Join(", ", emails);
+
     private async Task<ManageUsersViewModel> BuildModelAsync(CreateUserInput newUser, CancellationToken cancellationToken)
     {
         var users = await dbContext.Users
@@ -215,6 +282,7 @@ public class ManageUsersController(
                 .ToList(),
             AllRoles = HerdRoleNames.All,
             CurrentUserId = CurrentUserId() ?? 0,
+            AccessPolicySyncConfigured = accessPolicy.IsConfigured,
             NewUser = newUser,
         };
     }

@@ -207,8 +207,8 @@
     @if (!Model.EmailSendingConfigured)
     {
         <div class="alert alert-warning small mb-2">
-            L'invio delle email non è configurato: indicare <code>CloudflareEmailSending:AccountId</code>,
-            <code>ApiToken</code> e <code>FromAddress</code> nella configurazione.
+            L'invio delle email non è configurato: indicare <code>Cloudflare:AccountId</code>,
+            <code>Cloudflare:ApiToken</code> e <code>Cloudflare:EmailSending:FromAddress</code> nella configurazione.
         </div>
     }
     else if (Model.AllEmailTemplates.Count == 0)
