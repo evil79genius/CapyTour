@@ -4,7 +4,7 @@
 // - verifica l'indirizzo su OpenStreetMap e mostra il pin in anteprima;
 // - consente di trascinare il pin (entro una distanza massima) aggiornandone la descrizione (reverse-geocoding);
 // - ricava la regione dalla posizione (non è indicabile dall'utente);
-// - abilita l'invio solo quando tutti i requisiti sono soddisfatti, posizione verificata compresa.
+// - abilita l'invio solo quando tutti i requisiti sono soddisfatti, posizione verificata e captcha compresi.
 (function () {
     'use strict';
 
@@ -49,6 +49,12 @@
     let originRegion = null;    // regione dell'indirizzo verificato { id, name }
     let region = null;          // regione della posizione del pin { id, name }
     const touched = new Set();  // campi/gruppi già toccati dall'utente, di cui mostrare gli errori
+
+    // Captcha Cloudflare Turnstile (presente solo se configurato): il widget chiama questi callback globali.
+    const captchaWidget = document.getElementById('turnstile-widget');
+    let captchaSolved = false;
+    window.capyTurnstileSolved = () => { captchaSolved = true; updateSubmitState(); };
+    window.capyTurnstileReset = () => { captchaSolved = false; updateSubmitState(); };
 
     // ---------------------------------------------------------------- validazione
     // Stesse regole di SupporterViewModel (lato server).
@@ -121,6 +127,10 @@
             errors.Address = 'Ricerca della regione della posizione in corso…';
         } else if (!region) {
             errors.Address = 'La posizione indicata non si trova in una regione italiana.';
+        }
+
+        if (captchaWidget && !captchaSolved) {
+            errors.Captcha = 'Completa la verifica anti-spam.';
         }
         return errors;
     }

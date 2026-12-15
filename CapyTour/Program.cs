@@ -125,6 +125,13 @@ public static class Program
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1) }));
         });
 
+        // Captcha Cloudflare Turnstile sul form pubblico "Sostienici".
+        // Fuori dallo sviluppo la configurazione è obbligatoria; in sviluppo, se manca, il captcha è disattivato.
+        builder.Services.AddOptions<TurnstileOptions>().Bind(builder.Configuration.GetSection(TurnstileOptions.SectionName))
+            .Validate(options => options.IsConfigured, $"Configurare {TurnstileOptions.SectionName}:{nameof(TurnstileOptions.SiteKey)} e {TurnstileOptions.SectionName}:{nameof(TurnstileOptions.SecretKey)}.")
+            .ValidateOnStart();
+        builder.Services.AddHttpClient<TurnstileVerifier>(client => client.Timeout = TimeSpan.FromSeconds(10));
+
         // Ricezione delle email inoltrate dall'Email Worker di Cloudflare (Email Routing).
         builder.Services.AddOptions<InboundEmailOptions>().Bind(builder.Configuration.GetSection(InboundEmailOptions.SectionName));
         builder.Services.AddScoped<InboundEmailService>();

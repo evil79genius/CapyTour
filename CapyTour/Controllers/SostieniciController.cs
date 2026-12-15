@@ -24,10 +24,17 @@ public class SostieniciController(
     CapyDbContext dbContext,
     IGeocodingService geocoder,
     IAddressSuggestionService suggestions,
-    IOptions<NominatimOptions> nominatimOptions) : Controller
+    IOptions<NominatimOptions> nominatimOptions,
+    TurnstileVerifier turnstile) : Controller
 {
     public const string GeocodeRateLimitPolicy = "geocode";
     public const string SuggestRateLimitPolicy = "suggest";
+
+    /// <summary>Azione del widget Turnstile (data-action), verificata insieme al token.</summary>
+    public const string TurnstileAction = "sostienici";
+
+    /// <summary>Chiave di ModelState per l'errore del captcha.</summary>
+    public const string CaptchaKey = "Captcha";
 
     /// <summary>Sotto questa distanza il pin è considerato non spostato e non serve il reverse-geocoding.</summary>
     private const double PinMovedThresholdMeters = 1;
@@ -45,6 +52,21 @@ public class SostieniciController(
     {
         if (!ModelState.IsValid)
             return IndexView(model);
+
+        // Captcha (Cloudflare Turnstile): verificato prima di interrogare OpenStreetMap e di salvare.
+        // Il token vale una sola volta: se la pagina viene ripresentata, il widget ne genera uno nuovo.
+        if (turnstile.IsConfigured)
+        {
+            var captcha = await turnstile.VerifyAsync(Request.Form[TurnstileOptions.ResponseFieldName],
+                TurnstileAction, HttpContext.Connection.RemoteIpAddress?.ToString(), cancellationToken);
+            if (captcha != TurnstileResult.Valid)
+            {
+                ModelState.AddModelError(CaptchaKey, captcha == TurnstileResult.Unavailable
+                    ? "Non è stato possibile completare la verifica anti-spam in questo momento. Riprova tra poco."
+                    : "Verifica anti-spam non superata o scaduta. Ripetila e invia di nuovo.");
+                return IndexView(model);
+            }
+        }
 
         // Validazione su OpenStreetMap al momento dell'inserimento: il server verifica di nuovo l'indirizzo
         // (per id OSM se scelto dai suggerimenti o già verificato, altrimenti per testo).
@@ -250,6 +272,7 @@ public class SostieniciController(
     private ViewResult IndexView(SupporterViewModel model)
     {
         ViewData["MaxPinOffsetMeters"] = nominatimOptions.Value.MaxPinOffsetMeters;
+        ViewData["TurnstileSiteKey"] = turnstile.IsConfigured ? turnstile.SiteKey : null;
         return View(nameof(Index), model);
     }
 

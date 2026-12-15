@@ -1,6 +1,7 @@
 @model SupporterViewModel
 @{
     ViewData["Title"] = "Sostieni il progetto";
+    var turnstileSiteKey = ViewData["TurnstileSiteKey"] as string;
 }
 
 @section Head {
@@ -96,6 +97,22 @@
         </p>
     </fieldset>
 
+    @if (turnstileSiteKey is not null)
+    {
+        <div class="mb-3">
+            @* Captcha Cloudflare Turnstile: il widget aggiunge al form il campo cf-turnstile-response. *@
+            <div class="cf-turnstile" id="turnstile-widget"
+                 data-sitekey="@turnstileSiteKey"
+                 data-action="@CapyTour.Controllers.SostieniciController.TurnstileAction"
+                 data-language="it"
+                 data-callback="capyTurnstileSolved"
+                 data-expired-callback="capyTurnstileReset"
+                 data-error-callback="capyTurnstileReset"
+                 data-timeout-callback="capyTurnstileReset"></div>
+            @Html.ValidationMessage(CapyTour.Controllers.SostieniciController.CaptchaKey, new { @class = "text-danger d-block" })
+        </div>
+    }
+
     <button type="submit" class="btn btn-primary" id="submit-button">Invia disponibilità</button>
     <div id="submit-hint" class="small text-muted mt-2" aria-live="polite" hidden></div>
 </form>
@@ -108,4 +125,9 @@
             data-suggest-url="@Url.Action("Suggest")"
             data-reverse-url="@Url.Action("Reverse")"
             data-max-pin-offset="@ViewData["MaxPinOffsetMeters"]"></script>
+    @if (turnstileSiteKey is not null)
+    {
+        @* Solo defer (non async): viene eseguito dopo supporters.js, che definisce i callback del widget. *@
+        <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" defer></script>
+    }
 }
