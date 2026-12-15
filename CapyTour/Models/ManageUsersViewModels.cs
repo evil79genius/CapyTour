@@ -14,6 +14,9 @@ public class ManageUsersViewModel
     /// <summary>Id dell'utente corrente, per impedire le operazioni su se stesso.</summary>
     public int CurrentUserId { get; set; }
 
+    /// <summary>Se l'utente corrente può assegnare e rimuovere il ruolo di HerdLeader (solo un HerdLeader).</summary>
+    public bool CanManageHerdLeader { get; set; }
+
     /// <summary>Se la policy di Cloudflare Access viene aggiornata con gli utenti registrati.</summary>
     public bool AccessPolicySyncConfigured { get; set; }
 

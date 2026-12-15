@@ -17,9 +17,11 @@ using System.Threading.Tasks;
 namespace CapyTour.Controllers;
 
 /// <summary>
-/// Gestione degli utenti, riservata al <see cref="HerdRoleNames.HerdLeader"/>: creazione e rimozione
-/// degli utenti, assegnazione e rimozione dei ruoli. L'utente corrente non può togliersi il ruolo
-/// di HerdLeader né eliminare se stesso, per non perdere l'accesso a questa pagina.
+/// Gestione degli utenti, riservata a <see cref="HerdRoleNames.HerdLeader"/> e <see cref="HerdRoleNames.Matriarch"/>:
+/// creazione e rimozione degli utenti, assegnazione e rimozione dei ruoli. L'utente corrente non può togliersi
+/// il ruolo di HerdLeader né eliminare se stesso, per non perdere l'accesso a questa pagina.
+/// Solo un HerdLeader può assegnare o rimuovere il ruolo di HerdLeader, a sé o a chiunque altro,
+/// ed eliminare un utente HerdLeader. Una Matriarch che non è HerdLeader non può togliersi il ruolo di Matriarch.
 /// </summary>
 /// <remarks>
 /// Il login avviene tramite Cloudflare Access: creare un utente significa solo predisporne l'email
@@ -28,7 +30,7 @@ namespace CapyTour.Controllers;
 /// Per questo creazione e rimozione aggiornano anche la policy di Cloudflare Access
 /// (<see cref="CloudflareAccessPolicySync"/>), le cui regole "Emails" riflettono gli utenti registrati.
 /// </remarks>
-[Authorize(Roles = HerdRoleNames.HerdLeader)]
+[Authorize(Roles = HerdRoleNames.Matriarch + "," + HerdRoleNames.HerdLeader)]
 [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
 public class ManageUsersController(
     CapyDbContext dbContext,
@@ -62,6 +64,9 @@ public class ManageUsersController(
         var unknown = roles.Where(r => !HerdRoleNames.All.Contains(r, StringComparer.Ordinal)).ToList();
         if (unknown.Count > 0)
             ModelState.AddModelError($"{nameof(ManageUsersViewModel.NewUser)}.{nameof(CreateUserInput.Roles)}", $"Ruoli sconosciuti: {string.Join(", ", unknown)}.");
+
+        if (roles.Contains(HerdRoleNames.HerdLeader, StringComparer.Ordinal) && !CanManageHerdLeader)
+            ModelState.AddModelError($"{nameof(ManageUsersViewModel.NewUser)}.{nameof(CreateUserInput.Roles)}", HerdLeaderOnlyMessage);
 
         if (ModelState.IsValid && await userManager.FindByEmailAsync(input.Email!) is not null)
             ModelState.AddModelError($"{nameof(ManageUsersViewModel.NewUser)}.{nameof(CreateUserInput.Email)}", $"Esiste già un utente con email {input.Email}.");
@@ -119,6 +124,10 @@ public class ManageUsersController(
         var user = await userManager.FindByIdAsync(id.ToString(CultureInfo.InvariantCulture));
         if (user is null)
             return RedirectWithMessage("Utente non trovato.", isError: true);
+
+        // Eliminare un HerdLeader equivale a togliergli il ruolo: consentito solo a un HerdLeader.
+        if (!CanManageHerdLeader && await userManager.IsInRoleAsync(user, HerdRoleNames.HerdLeader))
+            return RedirectWithMessage($"Solo un {HerdRoleNames.HerdLeader} può eliminare un utente {HerdRoleNames.HerdLeader}.", isError: true);
 
         // Prima si toglie l'accesso, poi l'utente: se la policy non si aggiorna l'utente non viene eliminato,
         // altrimenti potrebbe ancora entrare e verrebbe registrato di nuovo come Rover.
@@ -196,6 +205,9 @@ public class ManageUsersController(
         if (!HerdRoleNames.All.Contains(role, StringComparer.Ordinal))
             return RedirectWithMessage("Ruolo sconosciuto.", isError: true);
 
+        if (role == HerdRoleNames.HerdLeader && !CanManageHerdLeader)
+            return RedirectWithMessage(HerdLeaderOnlyMessage, isError: true);
+
         var user = await userManager.FindByIdAsync(id.ToString(CultureInfo.InvariantCulture));
         if (user is null)
             return RedirectWithMessage("Utente non trovato.", isError: true);
@@ -215,8 +227,15 @@ public class ManageUsersController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> RemoveRole(int id, string role)
     {
+        if (role == HerdRoleNames.HerdLeader && !CanManageHerdLeader)
+            return RedirectWithMessage(HerdLeaderOnlyMessage, isError: true);
+
         if (role == HerdRoleNames.HerdLeader && IsCurrentUser(id))
             return RedirectWithMessage($"Non puoi rimuovere a te stesso il ruolo {HerdRoleNames.HerdLeader}.", isError: true);
+
+        // Una Matriarch che non è HerdLeader perderebbe l'accesso a questa pagina.
+        if (role == HerdRoleNames.Matriarch && !CanManageHerdLeader && IsCurrentUser(id))
+            return RedirectWithMessage($"Non puoi rimuovere a te stesso il ruolo {HerdRoleNames.Matriarch}.", isError: true);
 
         var user = await userManager.FindByIdAsync(id.ToString(CultureInfo.InvariantCulture));
         if (user is null)
@@ -282,6 +301,7 @@ public class ManageUsersController(
                 .ToList(),
             AllRoles = HerdRoleNames.All,
             CurrentUserId = CurrentUserId() ?? 0,
+            CanManageHerdLeader = CanManageHerdLeader,
             AccessPolicySyncConfigured = accessPolicy.IsConfigured,
             NewUser = newUser,
         };
@@ -292,6 +312,11 @@ public class ManageUsersController(
         var index = HerdRoleNames.All.ToList().IndexOf(role);
         return index < 0 ? int.MaxValue : index;
     }
+
+    private const string HerdLeaderOnlyMessage = $"Solo un {HerdRoleNames.HerdLeader} può assegnare o rimuovere il ruolo {HerdRoleNames.HerdLeader}.";
+
+    /// <summary>Se l'utente corrente può assegnare e rimuovere il ruolo di HerdLeader.</summary>
+    private bool CanManageHerdLeader => User.IsInRole(HerdRoleNames.HerdLeader);
 
     private int? CurrentUserId() =>
         int.TryParse(userManager.GetUserId(User), NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id : null;

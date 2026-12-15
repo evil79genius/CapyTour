@@ -21,7 +21,7 @@ namespace CapyTour.Controllers;
 /// Gestione riservata dei supporter: ricerca, inserimento, modifica di tutti i campi (compresa la data
 /// della visita programmata) ed assegnazione dei tag, con la possibilità di crearne di nuovi.
 /// </summary>
-[Authorize(Roles = HerdRoleNames.Matriarch + "," + HerdRoleNames.HerdLeader)]
+[Authorize(Roles = HerdRoleNames.ChillGrazer + "," + HerdRoleNames.Matriarch + "," + HerdRoleNames.HerdLeader)]
 [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
 public partial class ManageSupportersController(
     CapyDbContext dbContext,

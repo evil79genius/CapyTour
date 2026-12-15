@@ -12,7 +12,7 @@ namespace CapyTour.Controllers;
 /// <summary>
 /// Calendario delle visite programmate ai supporter, con vista mensile o settimanale e filtro per tag.
 /// </summary>
-[Authorize(Roles = HerdRoleNames.Matriarch + "," + HerdRoleNames.HerdLeader)]
+[Authorize(Roles = HerdRoleNames.ChillGrazer + "," + HerdRoleNames.Matriarch + "," + HerdRoleNames.HerdLeader)]
 [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
 public class VisitsCalendarController(CapyDbContext dbContext) : Controller
 {

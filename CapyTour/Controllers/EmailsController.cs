@@ -17,7 +17,7 @@ namespace CapyTour.Controllers;
 /// Email archiviate, inviate e ricevute, raggruppate per conversazione: ricerca con i filtri dei sostenitori,
 /// lettura dei messaggi e associazione delle email ancora senza sostenitore a uno esistente o nuovo.
 /// </summary>
-[Authorize(Roles = HerdRoleNames.Matriarch + "," + HerdRoleNames.HerdLeader)]
+[Authorize(Roles = HerdRoleNames.ChillGrazer + "," + HerdRoleNames.Matriarch + "," + HerdRoleNames.HerdLeader)]
 [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
 public class EmailsController(
     CapyDbContext dbContext,

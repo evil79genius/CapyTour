@@ -14,7 +14,7 @@ namespace CapyTour.Controllers;
 /// Gestione dei modelli di email: più modelli, ciascuno identificato da una descrizione,
 /// modificati con l'editor HTML. Il salvataggio sovrascrive il modello, senza versioni.
 /// </summary>
-[Authorize(Roles = HerdRoleNames.Matriarch + "," + HerdRoleNames.HerdLeader)]
+[Authorize(Roles = HerdRoleNames.ChillGrazer + "," + HerdRoleNames.Matriarch + "," + HerdRoleNames.HerdLeader)]
 [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
 public class EmailTemplatesController(CapyDbContext dbContext) : Controller
 {

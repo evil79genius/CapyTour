@@ -4,6 +4,8 @@
     ViewData["Title"] = "Gestione utenti";
     var message = ViewData["Message"] as string;
     var messageIsError = ViewData["MessageIsError"] as bool? ?? false;
+    // Ruoli che l'utente corrente può assegnare e rimuovere: HerdLeader solo se è a sua volta HerdLeader.
+    var assignableRoles = Model.AllRoles.Where(r => Model.CanManageHerdLeader || r != HerdRoleNames.HerdLeader).ToList();
 }
 
 <h1 class="mb-3">Gestione utenti</h1>
@@ -34,7 +36,7 @@
                 </div>
                 <div class="col-md-3">
                     <div class="form-label">Ruoli</div>
-                    @foreach (var role in Model.AllRoles)
+                    @foreach (var role in assignableRoles)
                     {
                         <div class="form-check form-check-inline">
                             <input class="form-check-input" type="checkbox" name="NewUser.Roles" value="@role" id="new-role-@role"
@@ -90,7 +92,7 @@
             @foreach (var user in Model.Users)
             {
                 var isSelf = user.Id == Model.CurrentUserId;
-                var missingRoles = Model.AllRoles.Except(user.Roles).ToList();
+                var missingRoles = assignableRoles.Except(user.Roles).ToList();
                 <tr>
                     <td>
                         @user.Email
@@ -120,7 +122,8 @@
                         }
                         @foreach (var role in user.Roles)
                         {
-                            var protectedRole = isSelf && role == HerdRoleNames.HerdLeader;
+                            var protectedRole = (role == HerdRoleNames.HerdLeader && (isSelf || !Model.CanManageHerdLeader))
+                                || (role == HerdRoleNames.Matriarch && isSelf && !Model.CanManageHerdLeader);
                             <form asp-action="RemoveRole" method="post" class="d-inline">
                                 <input type="hidden" name="id" value="@user.Id" />
                                 <input type="hidden" name="role" value="@role" />
@@ -152,7 +155,7 @@
                         }
                     </td>
                     <td class="text-end">
-                        @if (!isSelf)
+                        @if (!isSelf && (Model.CanManageHerdLeader || !user.Roles.Contains(HerdRoleNames.HerdLeader)))
                         {
                             <form asp-action="Delete" method="post" class="d-inline">
                                 <input type="hidden" name="id" value="@user.Id" />

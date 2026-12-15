@@ -24,7 +24,7 @@
                         <li class="nav-item">
                             <a class="nav-link text-dark" asp-area="" asp-controller="Sostienici" asp-action="Index">Sostienici</a>
                         </li>
-                        @if (User.IsInRole(CapyData.Models.HerdRoleNames.Matriarch) || User.IsInRole(CapyData.Models.HerdRoleNames.HerdLeader))
+                        @if (User.IsInRole(CapyData.Models.HerdRoleNames.ChillGrazer) || User.IsInRole(CapyData.Models.HerdRoleNames.Matriarch) || User.IsInRole(CapyData.Models.HerdRoleNames.HerdLeader))
                         {
                             <li class="nav-item">
                                 <a class="nav-link text-dark" asp-area="" asp-controller="ManageSupporters" asp-action="Index">Gestione sostenitori</a>
@@ -39,7 +39,7 @@
                                 <a class="nav-link text-dark" asp-area="" asp-controller="EmailTemplates" asp-action="Index">Modelli email</a>
                             </li>
                         }
-                        @if (User.IsInRole(CapyData.Models.HerdRoleNames.HerdLeader))
+                        @if (User.IsInRole(CapyData.Models.HerdRoleNames.Matriarch) || User.IsInRole(CapyData.Models.HerdRoleNames.HerdLeader))
                         {
                             <li class="nav-item">
                                 <a class="nav-link text-dark" asp-area="" asp-controller="ManageUsers" asp-action="Index">Utenti</a>
