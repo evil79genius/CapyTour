@@ -274,6 +274,21 @@ public class EmailsController(
     }
 
     /// <summary>
+    /// Elimina definitivamente una singola email, con i suoi destinatari e allegati (in cascata).
+    /// Le altre email della conversazione restano: quelle che rispondevano a questa, se non collegate
+    /// ad altri messaggi, formeranno una conversazione a sé.
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteEmail(int id, CancellationToken cancellationToken)
+    {
+        var deleted = await dbContext.Emails
+            .Where(e => e.Id == id)
+            .ExecuteDeleteAsync(cancellationToken);
+        return deleted == 0 ? NotFound() : Ok();
+    }
+
+    /// <summary>
     /// Elimina definitivamente un allegato di un'email, per risparmiare spazio nel database.
     /// Restituisce se all'email restano altri allegati (escluse le immagini incorporate), per aggiornare l'elenco.
     /// </summary>

@@ -194,6 +194,9 @@
             data-email-url="@Url.Action("Email")"
             data-read-url="@Url.Action("EmailRead")"
             data-delete-attachment-url="@Url.Action("DeleteEmailAttachment")"
+            data-delete-email-url="@Url.Action("DeleteEmail")"
+            data-conversation-url="@Url.Action("Conversation", new { id = "__id__", returnUrl = Model.ReturnUrl })"
+            data-after-delete-url="@(Model.ReturnUrl ?? Url.Action("Index"))"
             data-send-url="@Url.Action("SendMessage", "ManageSupporters")"
             data-max-attachments-size="@(15 * 1024 * 1024)"></script>
     @if (Model.UnassignedCount > 0)

@@ -298,6 +298,10 @@ body {
   color: var(--bs-primary);
 }
 
+.email-delete:hover {
+  color: var(--bs-danger);
+}
+
 /* Stessa larghezza della busta (icona da 18px, padding px-3 e bordo del pulsante). */
 .email-action-spacer {
   width: calc(18px + 2rem + 2px);

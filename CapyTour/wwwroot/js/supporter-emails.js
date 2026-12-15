@@ -1,7 +1,8 @@
 // Gestione supporter: elenco delle email scambiate con il supporter. Il contenuto di ogni messaggio viene letto
 // dal server solo quando lo si apre (a fisarmonica); aprire un messaggio ricevuto lo segna come letto, mentre
 // la busta a destra permette di cambiare lo stato di lettura. In cima all'elenco «Nuova email» apre l'editor
-// per scrivere al supporter; il pulsante Rispondi di ogni riga apre lo stesso editor con il messaggio citato.
+// per scrivere al supporter; il pulsante Rispondi di ogni riga apre lo stesso editor con il messaggio citato,
+// il cestino elimina definitivamente la singola email.
 // Usato anche nella pagina di una conversazione (data-section-id): lì l'editor c'è solo se si può rispondere.
 (() => {
     const script = document.currentScript;
@@ -9,6 +10,7 @@
     const emailUrl = script.dataset.emailUrl;
     const readUrl = script.dataset.readUrl;
     const deleteAttachmentUrl = script.dataset.deleteAttachmentUrl;
+    const deleteEmailUrl = script.dataset.deleteEmailUrl;
     const sendUrl = script.dataset.sendUrl;
     const maxAttachmentsSize = Number(script.dataset.maxAttachmentsSize);
 
@@ -251,6 +253,47 @@
         }
     };
 
+    // ---- Eliminazione delle email ----
+
+    // Nella pagina di una conversazione, dopo l'eliminazione la si ricarica da un'email rimasta
+    // (numero di messaggi, sostenitori e associazioni possono cambiare); senza email rimaste si torna all'elenco.
+    const conversationUrl = script.dataset.conversationUrl;
+    const afterDeleteUrl = script.dataset.afterDeleteUrl;
+
+    const deleteEmail = async button => {
+        const item = button.closest('.email-item');
+        const subject = item.querySelector('.email-subject')?.textContent.trim() || '(senza oggetto)';
+        const date = item.querySelector('.email-date')?.textContent.trim() || '';
+        if (!confirm(`Eliminare definitivamente l'email «${subject}»${date ? ` del ${date}` : ''}?\n\n`
+            + 'L\'email e i suoi allegati verranno cancellati dal database e non potranno più essere recuperati. '
+            + 'Le altre email della conversazione restano.'))
+            return;
+
+        button.disabled = true;
+        try {
+            const body = new URLSearchParams({ id: item.dataset.emailId, __RequestVerificationToken: antiforgeryToken });
+            const response = await fetch(deleteEmailUrl, { method: 'POST', body });
+            // Già eliminata (ad esempio da un'altra scheda): la si toglie comunque dall'elenco.
+            if (!response.ok && response.status !== 404)
+                throw new Error(response.status);
+        } catch {
+            button.disabled = false;
+            alert('Impossibile eliminare l\'email.');
+            return;
+        }
+
+        const list = item.closest('.email-list');
+        item.remove();
+        const remaining = list.querySelector('.email-item');
+        if (conversationUrl) {
+            window.location.href = remaining
+                ? conversationUrl.replace('__id__', encodeURIComponent(remaining.dataset.emailId))
+                : afterDeleteUrl;
+        } else if (!remaining) {
+            list.append(element('div', 'list-group-item text-muted email-empty', 'Nessuna email scambiata con questo sostenitore.'));
+        }
+    };
+
     // ---- Apertura e chiusura ----
 
     const toggleItem = item => {
@@ -488,6 +531,11 @@
         const deleteButton = event.target.closest('.email-attachment-delete');
         if (deleteButton) {
             deleteAttachment(deleteButton);
+            return;
+        }
+        const deleteEmailButton = event.target.closest('.email-delete');
+        if (deleteEmailButton) {
+            deleteEmail(deleteEmailButton);
             return;
         }
         if (composer && event.target.closest('.email-compose')) {
