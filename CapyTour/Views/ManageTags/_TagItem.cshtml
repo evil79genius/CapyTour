@@ -16,9 +16,9 @@
         </button>
         @if (CapyData.Models.Tag.IsProtected(Model.Id))
         {
-            @* Usato dal modulo Sostienici: mai eliminabile, nemmeno se non è assegnato. *@
+            @* Usato dal modulo Sostienimi: mai eliminabile, nemmeno se non è assegnato. *@
             <span class="badge rounded-pill text-bg-secondary"
-                  title="Assegnato a @Model.SupporterCount @(Model.SupporterCount == 1 ? "sostenitore" : "sostenitori"); usato dal modulo Sostienici, non eliminabile">@Model.SupporterCount</span>
+                  title="Assegnato a @Model.SupporterCount @(Model.SupporterCount == 1 ? "sostenitore" : "sostenitori"); usato dal modulo Sostienimi, non eliminabile">@Model.SupporterCount</span>
         }
         else if (Model.SupporterCount > 0)
         {

@@ -21,7 +21,7 @@ namespace CapyTour.Controllers;
 /// Raccolta pubblica (senza autenticazione) delle disponibilità a supportare il progetto.
 /// </summary>
 [AllowAnonymous]
-public class SostieniciController(
+public class SostienimiController(
     CapyDbContext dbContext,
     IGeocodingService geocoder,
     IAddressSuggestionService suggestions,
@@ -29,19 +29,19 @@ public class SostieniciController(
     TurnstileVerifier turnstile,
     CloudflareEmailSender emailSender,
     TemplateEmailService templateEmails,
-    ILogger<SostieniciController> logger) : Controller
+    ILogger<SostienimiController> logger) : Controller
 {
     public const string GeocodeRateLimitPolicy = "geocode";
     public const string SuggestRateLimitPolicy = "suggest";
 
     /// <summary>Azione del widget Turnstile (data-action), verificata insieme al token.</summary>
-    public const string TurnstileAction = "sostienici";
+    public const string TurnstileAction = "sostienimi";
 
     /// <summary>Chiave di ModelState per l'errore del captcha.</summary>
     public const string CaptchaKey = "Captcha";
 
     /// <summary>Chiave TempData dell'indirizzo a cui è stata inviata l'email di benvenuto, mostrato dalla pagina Grazie.</summary>
-    public const string WelcomeEmailKey = "SostieniciWelcomeEmail";
+    public const string WelcomeEmailKey = "SostienimiWelcomeEmail";
 
     /// <summary>Sotto questa distanza il pin è considerato non spostato e non serve il reverse-geocoding.</summary>
     private const double PinMovedThresholdMeters = 1;

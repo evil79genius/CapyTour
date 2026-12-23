@@ -10,16 +10,15 @@
 }
 
 <h1>Sostieni il progetto</h1>
-<p class="text-muted">Lascia i tuoi riferimenti e indica come puoi aiutarci. I campi contrassegnati con * sono obbligatori.</p>
+<p class="text-muted">Lascia i tuoi riferimenti e indica come puoi aiutarmi.</p>
 
 <form asp-action="Index" method="post" id="supporter-form" novalidate>
     <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
 
     <fieldset class="mb-4">
-        <legend class="h5">Chi sei</legend>
         <div class="row g-3">
             <div class="col-md-8">
-                <label asp-for="Name" class="form-label">Nome *</label>
+                <label asp-for="Name" class="h5">Nome</label>
                 <input asp-for="Name" class="form-control" autocomplete="name" />
                 <span asp-validation-for="Name" class="text-danger"></span>
             </div>
@@ -27,7 +26,7 @@
     </fieldset>
 
     <fieldset class="mb-4">
-        <legend class="h5">Come contattarti <small class="text-muted fs-6">(almeno uno tra email e telefono)</small></legend>
+        <legend class="h5">Contatti</legend>
         <div class="row g-3">
             <div class="col-md-4">
                 <label asp-for="Email" class="form-label"></label>
@@ -39,17 +38,22 @@
                 <input asp-for="Phone" class="form-control" type="tel" autocomplete="tel" placeholder="+39 333 1234567" />
                 <span asp-validation-for="Phone" class="text-danger"></span>
             </div>
-            <div class="col-md-4">
-                <label asp-for="Url" class="form-label"></label>
-                <input asp-for="Url" class="form-control" type="url" autocomplete="url" />
-                <span asp-validation-for="Url" class="text-danger"></span>
-            </div>
         </div>
         @Html.ValidationMessage(SupporterViewModel.ContactsKey, new { @class = "text-danger d-block mt-2" })
     </fieldset>
 
     <fieldset class="mb-4">
-        <legend class="h5">Cosa puoi offrire <small class="text-muted fs-6">(almeno una scelta)</small></legend>
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label asp-for="Url" class="h5"></label>
+                <input asp-for="Url" class="form-control" type="url" autocomplete="url" />
+                <span asp-validation-for="Url" class="text-danger"></span>
+            </div>
+        </div>
+    </fieldset>
+
+    <fieldset class="mb-4">
+        <legend class="h5">Come vuoi sostenere il progetto?</legend>
         <div class="form-check">
             <input asp-for="OffersFood" class="form-check-input js-offer" />
             <label asp-for="OffersFood" class="form-check-label"></label>
@@ -59,18 +63,15 @@
             <label asp-for="OffersLodging" class="form-check-label"></label>
         </div>
         <div class="mb-3">
-            <label asp-for="OtherOffer" class="form-label"></label>
             <textarea asp-for="OtherOffer" class="form-control" rows="3"
-                      placeholder="Descrivi liberamente cos'altro puoi offrire"></textarea>
+                      placeholder="...oppure scrivi liberamente cos'altro proponi"></textarea>
             <span asp-validation-for="OtherOffer" class="text-danger"></span>
         </div>
         @Html.ValidationMessage(SupporterViewModel.OffersKey, new { @class = "text-danger d-block" })
     </fieldset>
 
     <fieldset class="mb-4" id="address-section">
-        <legend class="h5">Dove</legend>
-        <p class="text-muted small mb-2">L'indirizzo viene verificato su OpenStreetMap.</p>
-        <label asp-for="Address" class="form-label">Indirizzo *</label>
+        <label asp-for="Address" class="h5">Indirizzo</label>
         <div class="position-relative">
             <div class="input-group">
                 <input asp-for="Address" class="form-control" autocomplete="off"
@@ -103,13 +104,13 @@
             @* Captcha Cloudflare Turnstile: il widget aggiunge al form il campo cf-turnstile-response. *@
             <div class="cf-turnstile" id="turnstile-widget"
                  data-sitekey="@turnstileSiteKey"
-                 data-action="@CapyTour.Controllers.SostieniciController.TurnstileAction"
+                 data-action="@CapyTour.Controllers.SostienimiController.TurnstileAction"
                  data-language="it"
                  data-callback="capyTurnstileSolved"
                  data-expired-callback="capyTurnstileReset"
                  data-error-callback="capyTurnstileReset"
                  data-timeout-callback="capyTurnstileReset"></div>
-            @Html.ValidationMessage(CapyTour.Controllers.SostieniciController.CaptchaKey, new { @class = "text-danger d-block" })
+            @Html.ValidationMessage(CapyTour.Controllers.SostienimiController.CaptchaKey, new { @class = "text-danger d-block" })
         </div>
     }
 

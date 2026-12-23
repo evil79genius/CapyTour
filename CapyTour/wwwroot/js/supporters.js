@@ -2,8 +2,8 @@
 // - valida i campi (obbligatori e formato di email, telefono e URL) con le stesse regole del server;
 // - suggerisce indirizzi mentre si digita (Photon / OpenStreetMap) e li fa scegliere con un clic;
 // - verifica l'indirizzo su OpenStreetMap e mostra il pin in anteprima;
-// - consente di trascinare il pin (entro una distanza massima) aggiornandone la descrizione (reverse-geocoding);
-// - ricava la regione dalla posizione (non è indicabile dall'utente);
+// - consente di trascinare il pin (entro una distanza massima) senza mostrare l'indirizzo in cui si trova;
+// - ricava la regione dalla posizione, con il reverse-geocoding se il pin è spostato (non è indicabile dall'utente);
 // - abilita l'invio solo quando tutti i requisiti sono soddisfatti, posizione verificata e captcha compresi.
 (function () {
     'use strict';
@@ -41,7 +41,6 @@
     let map = null;
     let marker = null;
     let origin = null;          // punto trovato da OpenStreetMap per l'indirizzo
-    let originLabel = null;     // descrizione dell'indirizzo verificato
     let verifiedAddress = null; // testo dell'indirizzo verificato
     let lastValidPin = null;    // ultima posizione valida del pin
     let reverseSeq = 0;         // per ignorare risposte di reverse-geocoding superate
@@ -184,7 +183,6 @@
     function invalidate(message) {
         verifiedAddress = null;
         origin = null;
-        originLabel = null;
         lastValidPin = null;
         reverseSeq++;
         reversePending = false;
@@ -202,13 +200,6 @@
 
     // ---------------------------------------------------------------- mappa e pin
 
-    function describePin(label) {
-        setStatus('Posizione: ' + label, 'ok');
-        if (marker) {
-            marker.bindPopup(document.createTextNode(label)).openPopup();
-        }
-    }
-
     function showPin(pin) {
         mapBox.hidden = false;
         mapHint.hidden = false;
@@ -224,7 +215,6 @@
             marker.setLatLng(pin);
         } else {
             marker = L.marker(pin, { draggable: true, autoPan: true, title: 'Trascina per precisare la posizione' }).addTo(map);
-            marker.on('dragstart', () => marker.closePopup());
             marker.on('dragend', onDragEnd);
         }
         map.setView(pin, 17);
@@ -241,13 +231,13 @@
         if (distance < 1) {
             reversePending = false;
             setRegion(originRegion);
-            describePin(originLabel);
+            setStatus('Posizione verificata.', 'ok');
             updateSubmitState();
             return;
         }
         reversePending = true;
         updateSubmitState();
-        setStatus('Ricerca della descrizione della nuova posizione…');
+        setStatus('Verifica della nuova posizione…');
         try {
             const params = new URLSearchParams({ lat: position.lat.toFixed(7), lon: position.lng.toFixed(7) });
             const response = await fetch(reverseUrl + '?' + params);
@@ -258,14 +248,13 @@
             // Come sul server: senza risposta valida si usa la regione dell'indirizzo verificato.
             if (response.ok) {
                 setRegion(regionOf(data));
-                describePin(`${data.displayName} (${distance} m dall'indirizzo indicato)`);
-                if (!region) {
-                    setStatus('La posizione indicata non si trova in una regione italiana.', 'error');
-                }
             } else {
                 setRegion(originRegion);
-                setStatus(`Posizione precisata manualmente (${distance} m dall'indirizzo indicato). `
-                    + (data.error || 'Descrizione non disponibile.'), 'ok');
+            }
+            if (region) {
+                setStatus(`Posizione precisata manualmente (${distance} m dall'indirizzo indicato).`, 'ok');
+            } else {
+                setStatus('La posizione indicata non si trova in una regione italiana.', 'error');
             }
         } catch {
             if (seq === reverseSeq) {
@@ -332,7 +321,6 @@
 
             verifiedAddress = address;
             origin = L.latLng(data.lat, data.lon);
-            originLabel = data.displayName;
             osmTypeInput.value = data.osmType;
             osmIdInput.value = data.osmId;
             originRegion = regionOf(data);
@@ -344,7 +332,7 @@
             if (pin === origin) {
                 reverseSeq++;
                 reversePending = false;
-                describePin(originLabel);
+                setStatus('Posizione verificata.', 'ok');
                 if (!originRegion) {
                     setStatus('La posizione indicata non si trova in una regione italiana.', 'error');
                 }

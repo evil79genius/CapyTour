@@ -115,17 +115,17 @@ public static class Program
         builder.Services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            options.AddPolicy(SostieniciController.GeocodeRateLimitPolicy, httpContext =>
+            options.AddPolicy(SostienimiController.GeocodeRateLimitPolicy, httpContext =>
                 RateLimitPartition.GetFixedWindowLimiter(
                     httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
-            options.AddPolicy(SostieniciController.SuggestRateLimitPolicy, httpContext =>
+            options.AddPolicy(SostienimiController.SuggestRateLimitPolicy, httpContext =>
                 RateLimitPartition.GetFixedWindowLimiter(
                     httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1) }));
         });
 
-        // Captcha Cloudflare Turnstile sul form pubblico "Sostienici".
+        // Captcha Cloudflare Turnstile sul form pubblico "Sostienimi".
         // Fuori dallo sviluppo la configurazione è obbligatoria; in sviluppo, se manca, il captcha è disattivato.
         builder.Services.AddOptions<TurnstileOptions>().Bind(builder.Configuration.GetSection(TurnstileOptions.SectionName))
             .Validate(options => options.IsConfigured, $"Configurare {TurnstileOptions.SectionName}:{nameof(TurnstileOptions.SiteKey)} e {TurnstileOptions.SectionName}:{nameof(TurnstileOptions.SecretKey)}.")

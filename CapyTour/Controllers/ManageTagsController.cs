@@ -199,7 +199,7 @@ public class ManageTagsController(CapyDbContext dbContext) : Controller
         if (tag is null)
             return NotFound(NotFoundMessage);
         if (Tag.IsProtected(id))
-            return BadRequest($"Il tag «{tag.Name}» è usato dal modulo «Sostienici»: non può essere eliminato.");
+            return BadRequest($"Il tag «{tag.Name}» è usato dal modulo «Sostienimi»: non può essere eliminato.");
         if (await dbContext.Tags.AnyAsync(t => t.Id == id && t.Supporters.Any(), cancellationToken))
             return BadRequest($"Il tag «{tag.Name}» è assegnato ad almeno un sostenitore: non può essere eliminato.");
 
