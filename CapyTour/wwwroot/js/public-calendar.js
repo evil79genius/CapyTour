@@ -16,6 +16,8 @@
 
     const $ = id => document.getElementById(id);
     const calendarBox = $('calendar');
+    // La home è personalizzabile: può non contenere il calendario.
+    if (!calendarBox) return;
     const titleBox = $('calendar-title');
     const statusBox = $('calendar-status');
 

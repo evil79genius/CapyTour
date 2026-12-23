@@ -1,27 +1,68 @@
 ﻿using CapyData;
+using CapyData.Models;
 using CapyTour.Authentication;
 using CapyTour.Models;
+using CapyTour.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace CapyTour.Controllers
 {
-    public class HomeController(IOptions<CloudflareAccessOptions> cloudflareOptions, CapyDbContext dbContext) : Controller
+    public class HomeController(IOptions<CloudflareAccessOptions> cloudflareOptions, CapyDbContext dbContext, HomePageStore homePage) : Controller
     {
         /// <summary>Periodo massimo richiedibile a <see cref="Events"/>: una vista mensile copre al più 42 giorni.</summary>
         private const int MaxEventsRangeDays = 62;
 
-        /// <summary>Home: calendario mensile degli eventi pubblici, caricati dal browser con <see cref="Events"/>.</summary>
-        public IActionResult Index()
+        /// <summary>Ruoli che possono modificare la home.</summary>
+        private const string EditRoles = HerdRoleNames.Matriarch + "," + HerdRoleNames.HerdLeader;
+
+        /// <summary>
+        /// Home: contenuto personalizzabile con <see cref="Editor"/>, in cui il tag <c>{{calendar}}</c> diventa
+        /// il calendario mensile degli eventi pubblici, caricati dal browser con <see cref="Events"/>.
+        /// </summary>
+        public async Task<IActionResult> Index(CancellationToken cancellationToken)
         {
-            return View();
+            return View(model: HomePageStore.InsertCalendar(await homePage.ReadAsync(cancellationToken)));
+        }
+
+        /// <summary>Dimensione massima della richiesta di <see cref="Save"/>, che contiene anche le immagini nuove.</summary>
+        public const int MaxSaveBytes = 30_000_000;
+
+        /// <summary>Editor del contenuto della home. Non deve essere in bypass su Cloudflare Access.</summary>
+        [HttpGet("Home/Edit/[action]")]
+        [Authorize(Roles = EditRoles)]
+        [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
+        public async Task<IActionResult> Editor(CancellationToken cancellationToken)
+        {
+            return View(model: await homePage.ReadAsync(cancellationToken));
+        }
+
+        /// <summary>Sovrascrive il contenuto della home. Non deve essere in bypass su Cloudflare Access.</summary>
+        [HttpPost("Home/Edit/[action]")]
+        [Authorize(Roles = EditRoles)]
+        [ValidateAntiForgeryToken]
+        [RequestSizeLimit(MaxSaveBytes)]
+        [RequestFormLimits(ValueLengthLimit = MaxSaveBytes)]
+        public async Task<IActionResult> Save(string? html, CancellationToken cancellationToken)
+        {
+            try
+            {
+                await homePage.SaveAsync(html ?? "", cancellationToken);
+            }
+            catch (InvalidDataException ex)
+            {
+                return BadRequest(ex.Message);
+            }
+            return Ok();
         }
 
         /// <summary>

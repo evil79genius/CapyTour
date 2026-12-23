@@ -1,0 +1,32 @@
+@model string
+@{
+    ViewData["Title"] = "Modifica home";
+}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="mb-0">Modifica home</h1>
+    <div>
+        <button id="btn-home-save" type="button" class="btn btn-primary">Salva</button>
+        <a class="btn btn-outline-primary" asp-action="Index">Annulla</a>
+    </div>
+</div>
+
+<p class="text-muted">Il tag <code>{{calendar}}</code> viene sostituito dal calendario degli eventi pubblici.</p>
+
+<div id="home-error" class="alert alert-danger d-none" role="alert"></div>
+
+@Html.AntiForgeryToken()
+<input id="home-image-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden />
+
+<div id="home-content-toolbar" class="sticky-top"></div>
+<div id="home-content" class="home-content form-control bg-white" style="min-height: 500px; cursor: text;">
+    @Html.Raw(Model)
+</div>
+
+@section Scripts {
+    <script src="~/lib/tinymce/tinymce.min.js"></script>
+    <script src="~/js/home-editor.js" asp-append-version="true"
+            data-save-url="@Url.Action("Save")"
+            data-max-save-bytes="@CapyTour.Controllers.HomeController.MaxSaveBytes"
+            data-home-url="@Url.Action("Index")"></script>
+}

@@ -399,3 +399,9 @@ body {
 .tag-item .js-input {
   width: auto;
 }
+
+/* Contenuto personalizzabile della home: le immagini non escono mai dalla pagina. */
+.home-content img {
+  max-width: 100%;
+  height: auto;
+}

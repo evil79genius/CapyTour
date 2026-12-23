@@ -150,6 +150,11 @@ public static class Program
         // Invio delle email dei modelli (massive e di benvenuto ai nuovi sostenitori).
         builder.Services.AddScoped<TemplateEmailService>();
 
+        // Contenuto della home, personalizzabile e conservato in un file.
+        builder.Services.AddOptions<HomePageOptions>().Bind(builder.Configuration.GetSection(HomePageOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
+        builder.Services.AddSingleton<HomePageImages>();
+        builder.Services.AddSingleton<HomePageStore>();
+
         // Allineamento della policy di Cloudflare Access agli utenti registrati, alla creazione e alla rimozione.
         builder.Services.AddHttpClient<CloudflareAccessPolicySync>((serviceProvider, client) =>
         {
@@ -196,6 +201,7 @@ public static class Program
 
         app.UseForwardedHeaders();
         app.UseRouting();
+        app.UseStaticFiles();
         app.UseRateLimiter();
 
         app.UseAuthentication();

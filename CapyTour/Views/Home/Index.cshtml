@@ -1,4 +1,5 @@
-﻿@{
+﻿@model string
+@{
     ViewData["Title"] = "Calendario eventi";
 }
 
@@ -7,19 +8,9 @@
           integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
 }
 
-<h1>Calendario eventi</h1>
-
-<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-    <div class="btn-group" role="group" aria-label="Spostamento nel calendario">
-        <button type="button" class="btn btn-outline-secondary" id="calendar-prev" aria-label="Mese precedente">‹</button>
-        <button type="button" class="btn btn-outline-secondary" id="calendar-today">Oggi</button>
-        <button type="button" class="btn btn-outline-secondary" id="calendar-next" aria-label="Mese successivo">›</button>
-    </div>
-    <h2 class="h5 mb-0" id="calendar-title" aria-live="polite"></h2>
+<div class="home-content">
+    @Html.Raw(Model)
 </div>
-
-<div id="calendar-status" class="small text-muted mb-2" role="status" aria-live="polite">Caricamento…</div>
-<div id="calendar" class="visits-calendar vc-view-month"></div>
 
 <div class="modal fade" id="eventModal" tabindex="-1" aria-labelledby="event-modal-title">
     <div class="modal-dialog modal-lg modal-dialog-scrollable">

@@ -44,6 +44,9 @@
                             <li class="nav-item">
                                 <a class="nav-link text-dark" asp-area="" asp-controller="ManageUsers" asp-action="Index">Utenti</a>
                             </li>
+                            <li class="nav-item">
+                                <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Editor">Modifica home</a>
+                            </li>
                         }
                         @if (User.IsInRole(CapyData.Models.HerdRoleNames.HerdLeader))
                         {
