@@ -22,6 +22,7 @@
 <div id="home-content" class="home-content form-control bg-white" style="min-height: 500px; cursor: text;">
     @Html.Raw(Model)
 </div>
+<textarea id="home-source" class="form-control font-monospace" style="min-height: 500px;" spellcheck="false" aria-label="HTML della home" hidden></textarea>
 
 @section Scripts {
     <script src="~/lib/tinymce/tinymce.min.js"></script>
