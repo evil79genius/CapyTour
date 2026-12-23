@@ -19,7 +19,16 @@
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <h1 class="mb-0">Gestione sostenitori</h1>
-    <a asp-action="Create" class="btn btn-primary js-keep-return">Nuovo sostenitore</a>
+    <div class="btn-group">
+        <a asp-action="Create" class="btn btn-primary js-keep-return">Nuovo sostenitore</a>
+        <button type="button" class="btn btn-primary dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-expanded="false">
+            <span class="visually-hidden">Altre opzioni di inserimento</span>
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end">
+            <li><a class="dropdown-item" href="~/files/modello-sostenitori.xlsx" download="modello-sostenitori.xlsx">Scarica modello</a></li>
+            <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#import-modal">Caricamento massivo</button></li>
+        </ul>
+    </div>
 </div>
 
 @if (ViewData["Message"] is string message)
@@ -245,6 +254,62 @@
     </div>
 </section>
 
+@* Caricamento massivo da XLSX: scelta del file, avanzamento e riepilogo (supporters-import.js). *@
+<div class="modal fade" id="import-modal" tabindex="-1" aria-labelledby="import-modal-title" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="import-modal-title">Caricamento massivo di sostenitori</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
+            </div>
+            <div class="modal-body">
+                <form id="import-form">
+                    <label for="import-file" class="form-label">File XLSX</label>
+                    <input type="file" class="form-control" id="import-file" required
+                           accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                    <p class="small text-muted mt-2 mb-0">
+                        Usa il <a href="~/files/modello-sostenitori.xlsx" download="modello-sostenitori.xlsx">modello</a>:
+                        un sostenitore per riga, solo il nome è obbligatorio. I tag vanno separati da virgola nella stessa cella.
+                        Regione e posizione sono ricavate dall'indirizzo: serve circa un secondo per ogni riga.
+                    </p>
+                </form>
+                <div id="import-error" class="alert alert-danger mt-3 mb-0" role="alert" hidden></div>
+                <div id="import-progress" hidden>
+                    <div class="progress" role="progressbar" aria-label="Avanzamento dell'importazione" aria-valuemin="0" aria-valuemax="100">
+                        <div class="progress-bar" style="width: 0%"></div>
+                    </div>
+                    <div class="small mt-2" id="import-status" aria-live="polite"></div>
+                    <p class="small text-muted mt-2 mb-0">L'importazione prosegue anche chiudendo questa finestra.</p>
+                </div>
+                <div id="import-result" hidden>
+                    <div id="import-interrupted" class="alert alert-danger" role="alert" hidden></div>
+                    <h3 class="h6">Righe elaborate</h3>
+                    <ul class="list-unstyled mb-3">
+                        <li><span class="badge text-bg-success" id="import-count-imported"></span> importate con successo</li>
+                        <li><span class="badge text-bg-warning" id="import-count-warnings"></span> importate con avvisi</li>
+                        <li><span class="badge text-bg-danger" id="import-count-skipped"></span> saltate</li>
+                    </ul>
+                    <div id="import-log" hidden>
+                        <h3 class="h6">Problemi riscontrati (<span id="import-log-count"></span>)</h3>
+                        <div class="border rounded" style="max-height: 45vh; overflow-y: auto;" tabindex="0" aria-label="Problemi riscontrati">
+                            <table class="table table-sm small mb-0">
+                                <thead class="sticky-top">
+                                    <tr><th>Riga</th><th>Esito</th><th>Problema</th></tr>
+                                </thead>
+                                <tbody id="import-log-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Chiudi</button>
+                <button type="submit" class="btn btn-primary" form="import-form" id="import-submit">Carica</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 @section Scripts {
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
             integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
@@ -255,4 +320,8 @@
             data-create-url="@Url.Action("Create")"
             data-send-email-url="@Url.Action("SendEmail")"
             data-email-sending="@(Model.EmailSendingConfigured ? "true" : "false")"></script>
+    <script src="~/js/supporters-import.js" asp-append-version="true"
+            data-import-url="@Url.Action("Import")"
+            data-status-url="@Url.Action("ImportStatus")"
+            data-max-size="@CapyTour.Services.SupporterImportService.MaxFileSize"></script>
 }

@@ -265,7 +265,8 @@ public class SupporterEditViewModel : IValidatableObject
     public IReadOnlyList<string> ParseNewTags(int tagKindId) =>
         ParseTagNames(NewTags.GetValueOrDefault(tagKindId));
 
-    private static List<string> ParseTagNames(string? names) =>
+    /// <summary>Nomi di tag separati da virgola, ripuliti e senza duplicati (a meno di maiuscole/minuscole).</summary>
+    public static List<string> ParseTagNames(string? names) =>
         (names ?? "")
             .Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(n => string.Join(' ', n.Split(' ', StringSplitOptions.RemoveEmptyEntries)))

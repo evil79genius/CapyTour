@@ -150,6 +150,9 @@ public static class Program
         // Invio delle email dei modelli (massive e di benvenuto ai nuovi sostenitori).
         builder.Services.AddScoped<TemplateEmailService>();
 
+        // Caricamento massivo dei sostenitori da file XLSX, eseguito in background.
+        builder.Services.AddSingleton<SupporterImportService>();
+
         // Contenuto della home, personalizzabile e conservato in un file.
         builder.Services.AddOptions<HomePageOptions>().Bind(builder.Configuration.GetSection(HomePageOptions.SectionName)).ValidateDataAnnotations().ValidateOnStart();
         builder.Services.AddSingleton<HomePageImages>();

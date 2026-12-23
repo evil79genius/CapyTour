@@ -7,6 +7,12 @@ namespace CapyData.Models;
 /// </summary>
 public class TagKind
 {
+    /// <summary>Id della tipologia "Offre", inserita dalle migrazioni (la descrizione è modificabile).</summary>
+    public const int OfferId = 1;
+
+    /// <summary>Id della tipologia "Altri", inserita dalle migrazioni (la descrizione è modificabile).</summary>
+    public const int OtherId = 2;
+
     public int Id { get; set; }
 
     /// <summary>Nome della tipologia mostrato all'utente.</summary>

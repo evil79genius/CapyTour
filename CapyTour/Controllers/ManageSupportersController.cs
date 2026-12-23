@@ -28,7 +28,8 @@ public partial class ManageSupportersController(
     IGeocodingService geocoder,
     CloudflareEmailSender emailSender,
     EmailConversationService conversations,
-    TemplateEmailService templateEmails) : Controller
+    TemplateEmailService templateEmails,
+    SupporterImportService supporterImport) : Controller
 {
     /// <summary>Chiave TempData del messaggio di esito, mostrato dalla pagina a cui si torna.</summary>
     public const string MessageKey = "ManageSupportersMessage";
@@ -147,6 +148,39 @@ public partial class ManageSupportersController(
         }
         return BackToIndex(model.ReturnUrl);
     }
+
+    /// <summary>
+    /// Caricamento massivo da un file XLSX conforme al modello scaricabile. Il file viene letto subito, le righe
+    /// sono importate in background (la geolocalizzazione richiede circa un secondo per indirizzo):
+    /// la pagina segue l'avanzamento con <see cref="ImportStatus"/>.
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [RequestSizeLimit(SupporterImportService.MaxFileSize + 64 * 1024)]
+    public async Task<IActionResult> Import(IFormFile? file, CancellationToken cancellationToken)
+    {
+        if (file is null || file.Length == 0)
+            return BadRequest(new { Error = "Scegli un file XLSX non vuoto." });
+        if (file.Length > SupporterImportService.MaxFileSize)
+            return BadRequest(new { Error = $"Il file non può superare {SupporterImportService.MaxFileSize / 1024 / 1024} MB." });
+
+        using var stream = new MemoryStream((int)file.Length);
+        await file.CopyToAsync(stream, cancellationToken);
+        stream.Position = 0;
+        try
+        {
+            return Ok(supporterImport.Start(stream));
+        }
+        catch (SupporterImportException ex)
+        {
+            return BadRequest(new { Error = ex.Message });
+        }
+    }
+
+    /// <summary>Avanzamento di un caricamento massivo e, al termine, riepilogo con tutti i problemi riscontrati.</summary>
+    [HttpGet]
+    public IActionResult ImportStatus(Guid id) =>
+        supporterImport.GetStatus(id) is { } status ? Ok(status) : NotFound();
 
     [HttpGet]
     public async Task<IActionResult> Edit(int id, string? returnUrl, CancellationToken cancellationToken)
