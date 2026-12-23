@@ -50,17 +50,12 @@
                     <button type="submit" class="btn btn-primary">Crea utente</button>
                 </div>
             </div>
-            <div class="form-text mt-2">
-                L'accesso avviene tramite Cloudflare Access con l'email indicata. Senza ruoli, l'utente diventa Rover al primo accesso.
-                @if (Model.AccessPolicySyncConfigured)
-                {
-                    <text>La policy di Cloudflare Access viene aggiornata automaticamente alla creazione e all'eliminazione degli utenti.</text>
-                }
-                else
-                {
+            @if (!Model.AccessPolicySyncConfigured)
+            {
+                <div class="form-text mt-2">
                     <span class="text-warning">La sincronizzazione con la policy di Cloudflare Access non è configurata: l'email va autorizzata a mano.</span>
-                }
-            </div>
+                </div>
+            }
         </form>
     </div>
 </div>
