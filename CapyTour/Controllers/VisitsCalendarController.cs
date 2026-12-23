@@ -11,15 +11,15 @@ using System.Threading.Tasks;
 namespace CapyTour.Controllers;
 
 /// <summary>
-/// Calendario delle visite programmate ai supporter, con vista mensile o settimanale e filtro per tag.
+/// Calendario delle visite programmate ai supporter, con vista mensile o settimanale e filtri per regione e tag.
 /// </summary>
 [Authorize(Roles = HerdRoleNames.ChillGrazer + "," + HerdRoleNames.Matriarch + "," + HerdRoleNames.HerdLeader)]
 [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
 public class VisitsCalendarController(CapyDbContext dbContext) : Controller
 {
     /// <summary>
-    /// Pagina del calendario. Vista, periodo e tag scelti stanno nella query string
-    /// (<c>view=month|week</c>, <c>date=aaaa-mm-gg</c>, <c>tagIds</c>) e sono gestiti nel browser.
+    /// Pagina del calendario. Vista, periodo, regioni e tag scelti stanno nella query string
+    /// (<c>view=month|week</c>, <c>date=aaaa-mm-gg</c>, <c>regionIds</c>, <c>tagIds</c>) e sono gestiti nel browser.
     /// </summary>
     [HttpGet]
     public IActionResult Index()
@@ -48,6 +48,7 @@ public class VisitsCalendarController(CapyDbContext dbContext) : Controller
                 v.Supporter.Name,
                 v.Date,
                 Time = v.Time == null ? null : v.Time.Value.ToString("HH:mm"),
+                v.Supporter.RegionId,
                 TagIds = v.Supporter.Tags.Select(t => t.Id).ToList(),
             })
             .ToListAsync(cancellationToken);

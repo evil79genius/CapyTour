@@ -88,7 +88,7 @@
            Con "Sostenitori senza posizione" è nascosto e ignorato: senza posizione non c'è regione. *@
         <div class="mt-2" id="region-filter" hidden="@Model.Unlocated">
             <label class="form-label" for="region-filter-toggle">
-                Regione <small class="text-muted">(basta una delle regioni scelte)</small>
+                Regione
             </label>
             <div class="dropdown w-100">
                 <button type="button" class="form-select text-start text-truncate w-100" id="region-filter-toggle"
@@ -125,7 +125,6 @@
         <fieldset class="mt-2">
             <legend class="h6 mb-1">
                 Tag
-                <small class="text-muted fw-normal">(nello stesso gruppo basta uno dei tag scelti; tra gruppi diversi devono valere tutti)</small>
             </legend>
             @foreach (var group in tagGroups)
             {
@@ -241,10 +240,6 @@
             <button type="button" class="btn btn-primary" id="send-email-button" disabled>Invia</button>
         </div>
     </div>
-    <p class="small text-muted mt-2 mb-0">
-        Ogni destinatario riceve un messaggio separato; nel testo <code>{{nome}}</code> e <code>{{name}}</code>
-        (maiuscole o minuscole indifferenti) sono sostituiti dal nome del sostenitore.
-    </p>
     <div id="send-email-progress" class="mt-2" hidden>
         <div class="progress" role="progressbar" aria-label="Avanzamento dell'invio">
             <div class="progress-bar" style="width: 0%"></div>

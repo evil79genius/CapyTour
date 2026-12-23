@@ -1,10 +1,14 @@
 @using CapyData.Models
+@using CapyTour.Services
 @model EmailTemplate
 
 <div id="email-template" data-id="@(Model.Id == 0 ? "" : Model.Id.ToString())">
     <div class="mb-3">
         <label for="email-description" class="form-label">Descrizione</label>
-        <input id="email-description" class="form-control" value="@Model.Description" maxlength="200" required />
+        <input id="email-description" class="form-control" value="@Model.Description" maxlength="200" required aria-describedby="email-description-help" />
+        <div id="email-description-help" class="form-text">
+            Il modello con descrizione "@TemplateEmailService.WelcomeTemplateDescription" verrà inviato come messaggio a chi compila il form.
+        </div>
     </div>
 
     <div class="mb-3">
@@ -17,6 +21,9 @@
         <div id="email-body-toolbar" class="sticky-top"></div>
         <div id="email-body" class="form-control bg-white" style="min-height: 600px; cursor: text;">
             @Html.Raw(Model.Body)
+        </div>
+        <div id="email-body-help" class="form-text">
+            {{nome}} verrà sostituito con il nome del sostenitore.
         </div>
     </div>
 

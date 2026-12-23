@@ -56,7 +56,7 @@
         @* Con "Sostenitori senza posizione" il filtro delle regioni è nascosto e ignorato: senza posizione non c'è regione. *@
         <div class="mt-2 js-region-box" hidden="@Model.Unlocated">
             <label class="form-label" for="@p-region-toggle">
-                Regione <small class="text-muted">(basta una delle regioni scelte)</small>
+                Regione
             </label>
             <div class="dropdown w-100">
                 <button type="button" class="form-select text-start text-truncate w-100" id="@p-region-toggle"
@@ -93,7 +93,6 @@
         <fieldset class="mt-2">
             <legend class="h6 mb-1">
                 Tag
-                <small class="text-muted fw-normal">(nello stesso gruppo basta uno dei tag scelti; tra gruppi diversi devono valere tutti)</small>
             </legend>
             @foreach (var group in tagGroups)
             {

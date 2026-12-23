@@ -39,6 +39,12 @@
                                 <a class="nav-link text-dark" asp-area="" asp-controller="EmailTemplates" asp-action="Index">Modelli email</a>
                             </li>
                         }
+                        @if (User.IsInRole(CapyData.Models.HerdRoleNames.HerdLeader))
+                        {
+                            <li class="nav-item">
+                                <a class="nav-link text-dark" asp-area="" asp-controller="ManageTags" asp-action="Index">Tag</a>
+                            </li>
+                        }
                         @if (User.IsInRole(CapyData.Models.HerdRoleNames.Matriarch) || User.IsInRole(CapyData.Models.HerdRoleNames.HerdLeader))
                         {
                             <li class="nav-item">
@@ -46,12 +52,6 @@
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Editor">Modifica home</a>
-                            </li>
-                        }
-                        @if (User.IsInRole(CapyData.Models.HerdRoleNames.HerdLeader))
-                        {
-                            <li class="nav-item">
-                                <a class="nav-link text-dark" asp-area="" asp-controller="ManageTags" asp-action="Index">Tag</a>
                             </li>
                         }
                     </ul>

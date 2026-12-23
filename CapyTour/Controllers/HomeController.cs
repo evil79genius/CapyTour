@@ -68,18 +68,22 @@ namespace CapyTour.Controllers
         /// <summary>
         /// Eventi pubblici dal <paramref name="from"/> al <paramref name="to"/> (inclusi), in JSON: nello stesso giorno
         /// prima quelli senza ora, poi in ordine di ora. Con <c>nextDate</c>, il giorno del primo evento successivo al periodo
-        /// (per la scorciatoia dei mesi vuoti). Pubblico: deve essere in bypass su Cloudflare Access.
+        /// (per la scorciatoia dei mesi vuoti). Con <paramref name="regionId"/> valgono solo gli eventi
+        /// dei sostenitori di quella regione. Pubblico: deve essere in bypass su Cloudflare Access.
         /// </summary>
         [HttpGet]
         [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
-        public async Task<IActionResult> Events(DateOnly from, DateOnly to, CancellationToken cancellationToken)
+        public async Task<IActionResult> Events(DateOnly from, DateOnly to, int? regionId, CancellationToken cancellationToken)
         {
             if (to < from || to.DayNumber - from.DayNumber > MaxEventsRangeDays)
                 return BadRequest();
 
-            var events = await dbContext.Visits
-                .AsNoTracking()
-                .Where(v => v.IsPublicEvent && v.Date >= from && v.Date <= to)
+            var publicEvents = dbContext.Visits.AsNoTracking().Where(v => v.IsPublicEvent);
+            if (regionId is not null)
+                publicEvents = publicEvents.Where(v => v.Supporter!.RegionId == regionId);
+
+            var events = await publicEvents
+                .Where(v => v.Date >= from && v.Date <= to)
                 .OrderBy(v => v.Date)
                 .ThenBy(v => v.Time != null)
                 .ThenBy(v => v.Time)
@@ -87,8 +91,8 @@ namespace CapyTour.Controllers
                 .Select(v => new { v.Id, v.Date, v.Time, v.Title })
                 .ToListAsync(cancellationToken);
 
-            var nextDate = await dbContext.Visits
-                .Where(v => v.IsPublicEvent && v.Date > to)
+            var nextDate = await publicEvents
+                .Where(v => v.Date > to)
                 .OrderBy(v => v.Date)
                 .Select(v => (DateOnly?)v.Date)
                 .FirstOrDefaultAsync(cancellationToken);

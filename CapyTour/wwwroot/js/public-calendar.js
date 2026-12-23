@@ -3,7 +3,8 @@
 //   già ordinati: prima quelli senza ora, poi per ora.
 // - Clic su un evento: modale con titolo, data e ora, descrizione e link dell'evento, poi nome, indirizzo
 //   e mappa del sostenitore che lo ospita.
-// - Il mese mostrato è riportato nell'indirizzo della pagina (?month=aaaa-mm), così si può condividere.
+// - Il menu delle regioni limita gli eventi a quelli dei sostenitori di una sola regione (nessuna scelta: tutte).
+// - Il mese mostrato e la regione sono riportati nell'indirizzo della pagina (?month=aaaa-mm&regionId=n), così si può condividere.
 // I contenuti sono costruiti con textContent: i dati inseriti dagli utenti non vengono mai interpretati come HTML.
 (function () {
     'use strict';
@@ -20,6 +21,7 @@
     if (!calendarBox) return;
     const titleBox = $('calendar-title');
     const statusBox = $('calendar-status');
+    const regionSelect = $('calendar-region');
 
     // ---------------------------------------------------------------- date
 
@@ -49,7 +51,10 @@
 
     // ---------------------------------------------------------------- stato
 
-    let month = parseMonth(new URLSearchParams(location.search).get('month')) || startOfMonth(new Date());
+    const initialParams = new URLSearchParams(location.search);
+    let month = parseMonth(initialParams.get('month')) || startOfMonth(new Date());
+    regionSelect.value = initialParams.get('regionId') || '';
+    if (regionSelect.selectedIndex < 0) regionSelect.value = ''; // regione inesistente
     let loadAbort = null;
 
     // ---------------------------------------------------------------- utilità DOM
@@ -179,6 +184,7 @@
         statusBox.textContent = 'Caricamento…';
         try {
             const params = new URLSearchParams({ from: toIso(range.from), to: toIso(range.to) });
+            if (regionSelect.value) params.set('regionId', regionSelect.value);
             const response = await fetch(eventsUrl + '?' + params, {
                 headers: { 'Accept': 'application/json' },
                 signal: loadAbort.signal,
@@ -197,6 +203,8 @@
     function syncUrl() {
         const query = new URLSearchParams(location.search);
         query.set('month', month.getFullYear() + '-' + pad(month.getMonth() + 1));
+        if (regionSelect.value) query.set('regionId', regionSelect.value);
+        else query.delete('regionId');
         history.replaceState(null, '', location.pathname + '?' + query);
     }
 
@@ -208,6 +216,7 @@
     $('calendar-prev').addEventListener('click', () => move(-1));
     $('calendar-next').addEventListener('click', () => move(1));
     $('calendar-today').addEventListener('click', () => { month = startOfMonth(new Date()); load(); });
+    regionSelect.addEventListener('change', load);
 
     // ---------------------------------------------------------------- dettaglio dell'evento
 

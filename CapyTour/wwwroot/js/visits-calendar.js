@@ -2,8 +2,9 @@
 // - Vista mensile (griglia di settimane da lunedì a domenica) o settimanale; più visite nello stesso giorno.
 // - Ogni visita mostra l'ora (se indicata), il nome del supporter (collegato alla sua modifica) e i suoi tag.
 //   Nello stesso giorno le visite arrivano dal server già ordinate: prima quelle senza ora, poi per ora.
-// - Filtro solo per tag: tra tag della stessa tipologia vale "or", tra tipologie diverse "and". Si applica subito.
-// - Vista, periodo e tag scelti sono riportati nell'indirizzo della pagina, così tornando dalla modifica
+// - Filtri per regione e per tag, applicati subito. Regioni: basta una di quelle scelte. Tag: tra tag della stessa
+//   tipologia vale "or", tra tipologie diverse "and"; regioni e tag devono valere insieme.
+// - Vista, periodo, regioni e tag scelti sono riportati nell'indirizzo della pagina, così tornando dalla modifica
 //   di un supporter si ritrova lo stesso calendario.
 // Le date sono gestite come giorni locali ("aaaa-mm-gg") e le ore come "hh:mm", senza fusi.
 // I contenuti sono costruiti con textContent: i dati inseriti dagli utenti non vengono mai interpretati come HTML.
@@ -22,7 +23,9 @@
     const statusBox = $('calendar-status');
     const filtersBox = $('tag-filters');
     const filterGroupsBox = $('tag-filter-groups');
-    const resetButton = $('tag-filters-reset');
+    const resetButton = $('filters-reset');
+    const regionInputs = Array.from(document.querySelectorAll('.js-region-filter'));
+    const regionSummary = $('region-filter-summary');
     const viewInputs = Array.from(document.querySelectorAll('input[name="calendar-view"]'));
 
     // ---------------------------------------------------------------- date
@@ -53,16 +56,18 @@
     const params = new URLSearchParams(location.search);
     let view = params.get('view') === 'week' ? 'week' : 'month';
     let anchor = parseIso(params.get('date')) || new Date();
+    const initialRegionIds = new Set(params.getAll('regionIds').map(Number));
     const initialTagIds = new Set(params.getAll('tagIds').map(Number));
 
     let tagsById = new Map();
     let tagKinds = [];  // tipologie dei tag ({ id, description, freeAdd }), nell'ordine in cui presentarle
     let kindsById = new Map();
     let tagOrder = new Map();  // posizione di ogni tag nell'elenco (per tipo e nome), per ordinarli nelle visite
-    let visits = [];        // { id, name, date, time, tagIds }, con time "hh:mm" o null
+    let visits = [];        // { id, name, date, time, regionId, tagIds }, con time "hh:mm" o null e regionId null senza posizione
     let filterInputs = [];
 
     for (const input of viewInputs) input.checked = input.value === view;
+    for (const input of regionInputs) input.checked = initialRegionIds.has(Number(input.value));
 
     // ---------------------------------------------------------------- utilità DOM
 
@@ -97,9 +102,53 @@
         return Array.from(groups.values());
     }
 
-    function matches(visit, groups) {
-        return groups.every(group => visit.tagIds.some(id => group.has(id)));
+    function readFilters() {
+        return {
+            regions: new Set(regionInputs.filter(i => i.checked).map(i => Number(i.value))),
+            tagGroups: selectedTagGroups(),
+        };
     }
+
+    function matches(visit, filters) {
+        if (filters.regions.size > 0 && !filters.regions.has(visit.regionId)) return false;
+        return filters.tagGroups.every(group => visit.tagIds.some(id => group.has(id)));
+    }
+
+    // Testo del menu chiuso: tutte, i nomi scelti, oppure i primi nomi e quante altre.
+    function updateRegionSummary() {
+        const names = regionInputs.filter(i => i.checked).map(i => i.dataset.name);
+        regionSummary.textContent = names.length === 0
+            ? 'Tutte le regioni'
+            : names.length <= 3
+                ? names.join(', ')
+                : names.slice(0, 2).join(', ') + ' e altre ' + (names.length - 2);
+        regionSummary.closest('button').title = names.join(', ');
+    }
+
+    // Numero di visite di ogni regione, accanto al nome.
+    function showRegionCounts() {
+        const counts = new Map();
+        for (const v of visits) counts.set(v.regionId, (counts.get(v.regionId) || 0) + 1);
+        for (const input of regionInputs)
+            input.closest('label').querySelector('.js-region-count').textContent = String(counts.get(Number(input.value)) || 0);
+    }
+
+    function clearRegions() {
+        for (const input of regionInputs) input.checked = false;
+        updateRegionSummary();
+    }
+
+    for (const input of regionInputs) {
+        input.addEventListener('change', () => {
+            updateRegionSummary();
+            render();
+        });
+    }
+    $('region-filter-clear').addEventListener('click', () => {
+        clearRegions();
+        render();
+    });
+    updateRegionSummary();
 
     // Solo i tag presenti in almeno una visita, con il numero di visite.
     function buildFilters() {
@@ -138,6 +187,7 @@
 
     resetButton.addEventListener('click', () => {
         for (const input of filterInputs) input.checked = false;
+        clearRegions();
         render();
     });
 
@@ -223,14 +273,14 @@
     }
 
     function render() {
-        const groups = selectedTagGroups();
-        resetButton.hidden = groups.length === 0;
+        const filters = readFilters();
+        resetButton.hidden = filters.regions.size === 0 && filters.tagGroups.length === 0;
         const range = periodRange();
         const fromIso = toIso(range.from), toIsoDay = toIso(range.to);
 
         // Visite del periodo mostrato (in vista mensile anche i giorni dei mesi adiacenti).
         const inRange = visits.filter(v => v.date >= fromIso && v.date <= toIsoDay);
-        const shown = inRange.filter(v => matches(v, groups));
+        const shown = inRange.filter(v => matches(v, filters));
         const byDay = new Map();
         for (const v of shown) {
             if (!byDay.has(v.date)) byDay.set(v.date, []);
@@ -261,16 +311,16 @@
             calendarBox.append(row);
         }
 
-        renderStatus(range, shown.length, inRange.length - shown.length, groups);
+        renderStatus(range, shown.length, inRange.length - shown.length, filters);
         syncUrl();
     }
 
-    function renderStatus(range, shownCount, hiddenCount, groups) {
+    function renderStatus(range, shownCount, hiddenCount, filters) {
         // In vista mensile si contano solo le visite del mese, non quelle dei giorni dei mesi adiacenti.
         let count = shownCount;
         if (view === 'month') {
             const first = toIso(range.first), last = toIso(range.last);
-            count = visits.filter(v => v.date >= first && v.date <= last && matches(v, groups)).length;
+            count = visits.filter(v => v.date >= first && v.date <= last && matches(v, filters)).length;
         }
         const period = view === 'month' ? 'nel mese' : 'nella settimana';
         statusBox.replaceChildren();
@@ -281,7 +331,7 @@
         // Se il periodo è vuoto, scorciatoia alla prossima visita (con i filtri attuali).
         if (count === 0) {
             const after = toIso(range.to);
-            const next = visits.find(v => v.date > after && matches(v, groups));
+            const next = visits.find(v => v.date > after && matches(v, filters));
             if (next) {
                 statusBox.append(' ');
                 statusBox.append(button('btn btn-link btn-sm p-0 align-baseline',
@@ -322,6 +372,7 @@
         const query = new URLSearchParams();
         query.set('view', view);
         query.set('date', toIso(anchor));
+        for (const input of regionInputs) if (input.checked) query.append('regionIds', input.value);
         for (const input of filterInputs) if (input.checked) query.append('tagIds', input.value);
         history.replaceState(null, '', location.pathname + '?' + query);
     }
@@ -340,6 +391,7 @@
             kindsById = new Map(tagKinds.map(k => [k.id, k]));
             visits = data.visits;
             buildFilters();
+            showRegionCounts();
             render();
         })
         .catch(() => {

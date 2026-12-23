@@ -1,8 +1,11 @@
+using CapyData.Models;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using System;
 using System.ComponentModel.DataAnnotations;
 using System.IO;
+using System.Linq;
+using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -37,7 +40,7 @@ public partial class HomePageStore(IOptions<HomePageOptions> options, IHostEnvir
     /// HTML che prende il posto del tag <c>{{calendar}}</c>. Gli eventi li carica public-calendar.js,
     /// che trova questi elementi tramite i loro id.
     /// </summary>
-    private const string CalendarHtml = """
+    private static readonly string CalendarHtml = $"""
         <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
             <div class="btn-group" role="group" aria-label="Spostamento nel calendario">
                 <button type="button" class="btn btn-outline-secondary" id="calendar-prev" aria-label="Mese precedente">‹</button>
@@ -45,6 +48,11 @@ public partial class HomePageStore(IOptions<HomePageOptions> options, IHostEnvir
                 <button type="button" class="btn btn-outline-secondary" id="calendar-next" aria-label="Mese successivo">›</button>
             </div>
             <h2 class="h5 mb-0" id="calendar-title" aria-live="polite"></h2>
+            <select class="form-select w-auto ms-md-auto" id="calendar-region" aria-label="Filtra per regione" autocomplete="off">
+                <option value="">tutte le regioni</option>
+                {string.Concat(ItalianRegions.All.OrderBy(r => r.Name).Select(r =>
+                    $"<option value=\"{r.Id}\">{WebUtility.HtmlEncode(r.Name)}</option>"))}
+            </select>
         </div>
 
         <div id="calendar-status" class="small text-muted mb-2" role="status" aria-live="polite">Caricamento…</div>
@@ -117,7 +125,7 @@ public partial class HomePageStore(IOptions<HomePageOptions> options, IHostEnvir
     /// Sostituisce il tag <c>{{calendar}}</c> con il calendario. Solo il primo: gli elementi del calendario hanno un id,
     /// quindi può comparire una volta sola.
     /// </summary>
-    public static string InsertCalendar(string html) => CalendarTag().Replace(html, CalendarHtml, 1);
+    public static string InsertCalendar(string html) => CalendarTag().Replace(html, _ => CalendarHtml, 1);
 
     /// <summary>
     /// Il tag, insieme al paragrafo che l'editor gli crea attorno quando è da solo su una riga:

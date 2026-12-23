@@ -1,3 +1,4 @@
+@using CapyData.Models
 @{
     ViewData["Title"] = "Calendario visite";
 }
@@ -29,14 +30,48 @@
     </div>
 </div>
 
+@* Menu a tendina a selezione multipla, come nella gestione sostenitori: resta aperto mentre si scelgono le regioni
+   (data-bs-auto-close="outside"). Il numero di visite di ogni regione lo scrive visits-calendar.js. *@
+<div class="mb-2" id="region-filter">
+    <label class="form-label" for="region-filter-toggle">
+        Regione
+    </label>
+    <div class="dropdown w-100">
+        <button type="button" class="form-select text-start text-truncate w-100" id="region-filter-toggle"
+                data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+            <span id="region-filter-summary">Tutte le regioni</span>
+        </button>
+        <div class="dropdown-menu w-100 p-2 shadow-sm" aria-labelledby="region-filter-toggle"
+             style="max-height: 360px; overflow-y: auto;">
+            <div class="d-flex justify-content-between align-items-center px-2 pb-1 mb-1 border-bottom">
+                <span class="small text-muted">Scegli una o più regioni</span>
+                <button type="button" class="btn btn-sm btn-link p-0" id="region-filter-clear">Tutte le regioni</button>
+            </div>
+            <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-0">
+                @foreach (var region in ItalianRegions.All.OrderBy(r => r.Name))
+                {
+                    var id = "calendar-region-" + region.Id;
+                    <div class="col">
+                        <label class="dropdown-item d-flex align-items-center gap-2 rounded" for="@id">
+                            <input type="checkbox" class="form-check-input m-0 js-region-filter" id="@id" value="@region.Id"
+                                   data-name="@region.Name" autocomplete="off" />
+                            <span class="flex-grow-1 text-truncate">@region.Name</span>
+                            <span class="badge text-bg-light js-region-count"></span>
+                        </label>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
 <fieldset class="mb-2" id="tag-filters" hidden>
     <legend class="h6 mb-1">
         Filtra per tag
-        <small class="text-muted fw-normal">(nello stesso gruppo basta uno dei tag scelti; tra gruppi diversi devono valere tutti)</small>
     </legend>
     <div id="tag-filter-groups"></div>
-    <button type="button" class="btn btn-sm btn-link px-0" id="tag-filters-reset" hidden>Azzera i filtri</button>
 </fieldset>
+<button type="button" class="btn btn-sm btn-link px-0 mb-2" id="filters-reset" hidden>Azzera i filtri</button>
 
 <div id="calendar-status" class="small text-muted mb-2" role="status" aria-live="polite">Caricamento…</div>
 <div id="calendar" class="visits-calendar"></div>
