@@ -23,8 +23,10 @@
         </ul>
     </div>
 }
+@*
 else
 {
     var returnUrl = $"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}";
     <a class="btn btn-outline-primary btn-sm" asp-area="" asp-controller="Home" asp-action="Login" asp-route-returnUrl="@returnUrl">Login</a>
 }
+*@
