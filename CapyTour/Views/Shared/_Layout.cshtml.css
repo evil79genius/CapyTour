@@ -43,6 +43,26 @@ button.accept-policy {
   position: absolute;
   bottom: 0;
   width: 100%;
-  white-space: nowrap;
-  line-height: 60px;
+  line-height: 1.5rem;
+  min-height: 60px;
+  display: flex;
+  align-items: center;
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 0.25rem;
+  overflow: hidden;
+}
+
+.footer-links > span {
+  position: relative;
+  padding-right: 1rem;
+}
+
+.footer-links > span + span::before {
+  content: "·";
+  position: absolute;
+  left: -0.65rem;
 }
