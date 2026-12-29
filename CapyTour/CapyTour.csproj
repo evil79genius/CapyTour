@@ -31,7 +31,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\CapyPostgreSQL\CapyPostgreSQL.csproj" />
-    <ProjectReference Include="..\CapySQLServer\CapySQLServer.csproj" Condition="'$(RuntimeIdentifier)' != 'linux-arm64'"/>
+    <ProjectReference Include="..\CapySQLServer\CapySQLServer.csproj" Condition="'$(RuntimeIdentifier)' != 'linux-arm64'" />
   </ItemGroup>
 
   <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'linux-arm64'">
@@ -39,9 +39,6 @@
   </PropertyGroup>
 
   <!-- Immagini caricate dall'editor della home: sono dati dell'installazione, non fanno parte della pubblicazione. -->
-  <ItemGroup>
-    <Content Remove="wwwroot\img\**" />
-  </ItemGroup>
 
   <Target Name="PackageToTar" AfterTargets="AfterPublish">
     <Exec Command="tar --exclude=appsettings.Development.json --exclude=appsettings.Production.json --exclude=CapySQLServer.dll -cvzf $(PublishUrl)..\capytour-$(RuntimeIdentifier).tar.gz -C $(PublishDir) ." />
